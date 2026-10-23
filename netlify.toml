@@ -67,10 +67,5 @@
 [build.processing.images]
   compress = true
 
-# Redirects live in public/_redirects (more reliable than TOML for SPA
-# fallback). Only canonical/SEO redirects belong here.
-[[redirects]]
-  from = "/index.html"
-  to = "/"
-  status = 301
-  force = true
+# All redirects, including canonical aliases, live in public/_redirects.
+# Netlify evaluates that file first, so its catch-all shadows TOML rules.

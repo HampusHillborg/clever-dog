@@ -1,7 +1,12 @@
-# Known client-side routes map back to index.html so React Router can take
-# over. Unknown paths fall through to the 404 response at the end.
+# Known client-side routes map back to the app shell so React Router can
+# take over. Unknown paths fall through to the 404 response at the end.
 #
 # Netlify Functions are explicitly served first, then everything else.
+
+# Homepage aliases must precede the catch-all and override static files.
+# Otherwise /index can serve index.html, then go blank when React boots.
+/index                /                              301!
+/index.html           /                              301!
 
 /api/*                /.netlify/functions/:splat   200
 

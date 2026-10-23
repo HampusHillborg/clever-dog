@@ -42,6 +42,13 @@ assert.equal((sitemap.match(/<loc>/g)||[]).length,5,'Five public sitemap pages')
 for (const page of pages) assert.ok(sitemap.includes(`<loc>https://cleverdog.se/${page}</loc>`));
 const redirects = await readFile('dist/_redirects','utf8');
 const rules = redirects.split('\n').filter(line=>line.trim() && !line.trim().startsWith('#')).map(line=>line.trim().split(/\s+/));
+for (const alias of ['/index', '/index.html']) {
+  const ruleIndex = rules.findIndex(([from]) => from === alias);
+  assert.ok(ruleIndex >= 0, `${alias}: homepage alias has a redirect`);
+  assert.deepEqual(rules[ruleIndex], [alias, '/', '301!'], `${alias}: forced permanent redirect to homepage`);
+  const catchAllIndex = rules.findIndex(([from]) => from === '/*');
+  assert.ok(catchAllIndex < 0 || ruleIndex < catchAllIndex, `${alias}: redirect precedes catch-all`);
+}
 for (const [from,to,status] of rules) {
   if (/^30[12]/.test(status)) {
     assert.notEqual(from.replace(/\/$/,''),to.replace(/\/$/,''),`${from}: Netlify ignores trailing slashes when matching redirects`);

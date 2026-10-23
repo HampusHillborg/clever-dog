@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route, BrowserRouter } from 'react-router-dom'
+import { Routes, Route, BrowserRouter, Navigate, useLocation } from 'react-router-dom'
 import './i18n'  // Import i18n configuration
 import ProtectedCustomerRoute from './components/customer/ProtectedCustomerRoute'
 // Lazy load components
@@ -18,12 +18,20 @@ const ServicePage = lazy(() => import('./pages/ServicePage'))
 
 const Loading = () => <div className="h-screen flex items-center justify-center">Loading...</div>
 
+// Also handle cached HTML and client-side navigation to old homepage URLs.
+function HomepageAlias() {
+  const { search, hash } = useLocation()
+  return <Navigate to={`/${search}${hash}`} replace />
+}
+
 function App() {
   return (
     <BookingProvider>
       <div className="min-h-screen bg-light">
         <BrowserRouter>
           <Routes>
+            <Route path="/index" element={<HomepageAlias />} />
+            <Route path="/index.html" element={<HomepageAlias />} />
             {servicePages.map(page => <Route key={page.path} path={page.path} element={<Suspense fallback={<Loading />}><ServicePage page={page} /></Suspense>} />)}
             <Route path="/" element={
               <Suspense fallback={<Loading />}><StaffanstorpPage /></Suspense>
