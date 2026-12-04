@@ -1,5 +1,14 @@
 {
   "translation": {
+    "cookies": {
+      "settings": "Ustawienia plików cookie",
+      "title": "Używamy plików cookie",
+      "description": "Używamy niezbędnej pamięci przeglądarki do logowania i zapamiętywania języka. Jeśli zaakceptujesz opcjonalne pliki cookie, użyjemy Google Analytics do pomiaru odwiedzin i wyświetlimy treści z Map Google i Instagrama, które również mogą używać plików cookie.",
+      "learnMore": "Przeczytaj o plikach cookie w naszej polityce prywatności",
+      "reject": "Odrzuć opcjonalne",
+      "accept": "Zaakceptuj opcjonalne",
+      "directions": "Otwórz trasę w Mapach Google"
+    },
     "welcome": "Witamy w Clever Dog",
     "heroTitle": "Przedszkole dla psów w Staffanstorp blisko Malmö i Lund",
     "heroDescription": "Przedszkole dla psów w Staffanstorp, koncentrujące się na bezpieczeństwie, radości i rozwoju",

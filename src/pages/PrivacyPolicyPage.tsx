@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-const LAST_UPDATED = '2026-05-19';
+const LAST_UPDATED = '2026-12-04';
 
 export default function PrivacyPolicyPage() {
   return (
@@ -15,6 +15,20 @@ export default function PrivacyPolicyPage() {
         </header>
 
         <div className="prose prose-sm md:prose-base max-w-none space-y-6 text-gray-800 leading-relaxed">
+          <section id="cookies">
+            <h2 className="text-xl font-semibold">Cookies och webblagring</h2>
+            <p>
+              Webbplatsen använder nödvändig webblagring för bland annat inloggning, språkval
+              och för att komma ihåg ditt cookieval. Med ditt godkännande använder vi även
+              Google Analytics för att mäta besök. Google Analytics använder cookies med namnen
+              <code> _ga</code> och <code>_ga_Y4344T600S</code>. Inbäddat innehåll från Google Maps
+              och Instagram laddas också först efter godkännande och kan använda egna cookies.
+            </p>
+            <p>
+              Du kan ändra eller återkalla ditt val via Cookieinställningar längst ned på webbplatsen.
+            </p>
+          </section>
+
           <section>
             <h2 className="text-xl font-semibold">1. Vem ansvarar för dina uppgifter</h2>
             <p>

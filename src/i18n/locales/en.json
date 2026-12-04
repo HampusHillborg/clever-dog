@@ -1,5 +1,14 @@
 {
   "translation": {
+    "cookies": {
+      "settings": "Cookie settings",
+      "title": "We use cookies",
+      "description": "We use essential browser storage for features such as signing in and remembering your language. If you accept optional cookies, we use Google Analytics to measure website visits and display embeds from Google Maps and Instagram, which may also use cookies.",
+      "learnMore": "Read about cookies in our privacy policy",
+      "reject": "Reject optional cookies",
+      "accept": "Accept optional cookies",
+      "directions": "Open directions in Google Maps"
+    },
     "welcome": "Welcome to Clever Dog",
     "heroTitle": "Dog daycare in Staffanstorp near Malmö and Lund",
     "heroDescription": "Dog daycare in Staffanstorp focusing on safety, joy, and development",

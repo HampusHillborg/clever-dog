@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import { OptionalCookies } from '../lib/cookieConsent';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { FaInstagram } from 'react-icons/fa';
 
 const SocialMediaSection: React.FC = () => {
   const { t } = useTranslation();
+  const optionalCookies = useContext(OptionalCookies);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -100,7 +102,7 @@ const SocialMediaSection: React.FC = () => {
             transition={{ duration: 0.6 }}
             className="flex justify-center"
           >
-            {isVisible && (
+            {optionalCookies && isVisible && (
               <iframe
                 title="Instagram Profile"
                 src="https://www.instagram.com/cleverdog_hunddagis/embed"

@@ -1,5 +1,14 @@
 {
   "translation": {
+    "cookies": {
+      "settings": "Cookieinställningar",
+      "title": "Vi använder cookies",
+      "description": "Vi använder nödvändig webblagring för bland annat inloggning och språkval. Om du godkänner valfria cookies använder vi Google Analytics för besöksstatistik och visar inbäddat innehåll från Google Maps och Instagram, som också kan använda cookies.",
+      "learnMore": "Läs om cookies i vår integritetspolicy",
+      "reject": "Avvisa valfria",
+      "accept": "Godkänn valfria",
+      "directions": "Öppna vägbeskrivning i Google Maps"
+    },
     "welcome": "Välkommen till Clever Dog",
     "heroTitle": "Hunddagis i Staffanstorp nära Malmö och Lund",
     "heroDescription": "Hunddagis och hundpensionat i Malmö och Staffanstorp - Professionell hundpassning med fokus på trygghet, glädje och utveckling",
