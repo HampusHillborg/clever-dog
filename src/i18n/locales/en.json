@@ -368,6 +368,12 @@
           "question": "General question",
           "other": "Other"
         },
+        "validation": {
+          "service": "Choose what your inquiry is about.",
+          "startDate": "Enter a valid start date.",
+          "endDate": "Enter a valid end date.",
+          "dateOrder": "The end date cannot be before the start date."
+        },
         "selectInquiry": "Select inquiry type",
         "additionalInfo": "Additional Information",
         "additionalInfoPlaceholder": "For example, special requests or questions",

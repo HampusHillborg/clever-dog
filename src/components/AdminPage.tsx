@@ -276,6 +276,7 @@ const AdminPage: React.FC = () => {
 
   // Applications state
   const [applications, setApplications] = useState<Application[]>([]);
+  const [applicationsLoadError, setApplicationsLoadError] = useState(false);
   const [applicationsFilter, setApplicationsFilter] = useState<'all' | 'new' | 'reviewed' | 'approved' | 'rejected' | 'matched' | 'added'>('all');
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [applicationMatchingDogs, setApplicationMatchingDogs] = useState<Dog[]>([]);
@@ -1749,24 +1750,22 @@ const AdminPage: React.FC = () => {
     loadMeetings();
   }, []);
 
-  // Load applications from database
+  // Load applications from the shared database, never from a browser cache.
   useEffect(() => {
-    if (userRole !== 'admin' && userRole !== 'platschef') return; // Only load for admins and platschef
+    if (userRole !== 'admin' && userRole !== 'platschef') return;
 
-    const loadApplications = async () => {
-      try {
-        const filters: { status?: string } = {};
-        if (applicationsFilter !== 'all') {
-          filters.status = applicationsFilter;
-        }
-        const loadedApplications = await getApplications(filters);
-        setApplications(loadedApplications);
-      } catch (error) {
-        console.error('Error loading applications:', error);
+    let active = true;
+    setApplicationsLoadError(false);
+    const filters = applicationsFilter === 'all' ? undefined : { status: applicationsFilter };
+    void getApplications(filters).then(rows => {
+      if (active) setApplications(rows);
+    }).catch(() => {
+      if (active) {
+        setApplications([]);
+        setApplicationsLoadError(true);
       }
-    };
-
-    loadApplications();
+    });
+    return () => { active = false; };
   }, [userRole, applicationsFilter]);
 
   // Redirect employees and platschef away from restricted views
@@ -5793,6 +5792,7 @@ const AdminPage: React.FC = () => {
     const filters: { status?: string } = {};
     if (applicationsFilter !== 'all') filters.status = applicationsFilter;
     setApplications(await getApplications(filters));
+    setApplicationsLoadError(false);
   };
 
   const handleUpdateApplicationStatus = async (application: Application, newStatus: Application['status']) => {
@@ -6040,16 +6040,28 @@ const AdminPage: React.FC = () => {
       </div>
     );
 
+    if (applicationsLoadError) {
+      return (
+        <div role="alert" className="rounded border border-red-300 bg-red-50 p-4">
+          <p>Ansökningarna kunde inte hämtas. Det betyder inte att listan är tom.</p>
+          <button type="button" className="mt-2 underline"
+            onClick={() => void refreshApplications().catch(() => setApplicationsLoadError(true))}>
+            Försök igen
+          </button>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-3 sm:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
-          <h2 className="text-lg sm:text-xl font-bold text-gray-900">Ansökningar ({filteredApplications.length})</h2>
+          <h2 className="text-lg sm:text-xl font-bold text-gray-900">Ansökningar{!applicationsLoadError && ` (${filteredApplications.length})`}</h2>
 
           {/* Filters */}
           <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 w-full sm:w-auto">
             <select
               value={applicationsFilter}
-              onChange={(e) => setApplicationsFilter(e.target.value as any)}
+              onChange={(e) => setApplicationsFilter(e.target.value as typeof applicationsFilter)}
               className="flex-1 sm:flex-none px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary focus:border-primary text-sm sm:text-base"
             >
               <option value="all">Alla statusar</option>

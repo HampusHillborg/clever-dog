@@ -367,6 +367,12 @@
         "endDate": "Data zakończenia",
         "partTimeDays": "Które dni tygodnia?",
         "partTimeDaysPlaceholder": "Np., poniedziałki i środy",
+        "validation": {
+          "service": "Wybierz rodzaj zapytania.",
+          "startDate": "Podaj prawidłową datę rozpoczęcia.",
+          "endDate": "Podaj prawidłową datę zakończenia.",
+          "dateOrder": "Data zakończenia nie może być przed datą rozpoczęcia."
+        },
         "selectInquiry": "Wybierz rodzaj zapytania",
         "additionalInfo": "Dodatkowe Informacje",
         "additionalInfoPlaceholder": "Na przykład, specjalne prośby lub pytania",

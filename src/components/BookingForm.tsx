@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FaTimes, FaUser, FaDog, FaEnvelope, FaPhone, FaQuestionCircle } from 'react-icons/fa';
 import emailjs from '@emailjs/browser';
 import { saveApplication } from '../lib/database';
+import { getInquiryDates, submitInquiry } from '../lib/bookingInquiry';
 import { sendBookingIntakeNotice } from '../lib/bookingIntakeNotice';
 import { sanitizePhoneInput, isValidPhone, isValidEmail } from '../lib/validation';
 
@@ -13,12 +14,12 @@ interface BookingFormProps {
 
 const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
   const { t } = useTranslation();
-  const formRef = useRef<HTMLFormElement>(null);
+  const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formSuccess, setFormSuccess] = useState(false);
   const [formError, setFormError] = useState('');
   
-  const [formData, setFormData] = useState({
+  const initialFormData = {
     name: '',
     email: '',
     phone: '',
@@ -36,18 +37,16 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
     startDate: '',
     endDate: '',
     partTimeDays: '',
-    chipNumber: '',
-    address: '',
-    city: '',
-    postalCode: '',
-    personnummer: '',
-  });
+  };
+  const [formData, setFormData] = useState(initialFormData);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     // Telefonfältet får bara innehålla siffror/+/-/() — rensa bokstäver direkt.
     const next = name === 'phone' ? sanitizePhoneInput(value) : value;
-    setFormData(prev => ({ ...prev, [name]: next }));
+    setFormData(prev => name === 'inquiryType'
+      ? { ...prev, inquiryType: next, startDate: '', endDate: '', partTimeDays: '' }
+      : { ...prev, [name]: next });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -63,97 +62,41 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
       return;
     }
 
+    if (submitting.current) return;
+    const dates = getInquiryDates(formData.inquiryType, formData.startDate, formData.endDate);
+    if (!dates.ok) {
+      setFormError(t(`booking.form.validation.${dates.error}`));
+      return;
+    }
+
+    submitting.current = true;
     setIsSubmitting(true);
     setFormError('');
 
     try {
-      // Save to Supabase first (don't wait for it to complete, but don't block email)
-      // Start the save in the background but don't await it
-      const savePromise = saveApplication({
-        owner_name: formData.name,
-        owner_email: formData.email,
-        owner_phone: formData.phone || undefined,
-        owner_address: formData.address || undefined,
-        owner_city: formData.city || undefined,
-        owner_postal_code: formData.postalCode || undefined,
-        owner_personnummer: formData.personnummer || undefined,
-        dog_name: formData.dogName || '',
-        dog_breed: formData.dogBreed || undefined,
-        dog_gender: formData.dogGender || undefined,
-        dog_height: formData.dogHeight || undefined,
-        dog_age: formData.dogAge || undefined,
-        dog_chip_number: formData.chipNumber || undefined,
-        is_neutered: formData.isNeutered || undefined,
-        service_type: formData.inquiryType || '',
-        days_per_week: formData.inquiryType === 'partTime' ? formData.partTimeDays : undefined,
-        start_date: formData.startDate || undefined,
-        end_date: formData.endDate || undefined,
-        part_time_days: formData.partTimeDays || undefined,
-        dog_socialization: formData.dogSocialization || undefined,
-        problem_behaviors: formData.problemBehaviors || undefined,
-        allergies: formData.allergies || undefined,
-        additional_info: formData.additionalInfo || undefined,
-      }).catch((error) => {
-        console.error('Error saving application to database:', error);
-        // Log but don't block email
-      });
-
-      // Don't wait for save to complete, but log when it finishes
-      savePromise.then(() => {
-        console.log('Application saved successfully');
-      }).catch((error) => {
-        console.error('Application save failed:', error);
-      });
-
-      // Prepare the EmailJS template parameters
       const templateParams = {
-      from_name: formData.name,
-      from_email: formData.email,
-      phone: formData.phone,
-      dog_name: formData.dogName,
-      dog_breed: formData.dogBreed,
-      dog_gender: formData.dogGender,
-      dog_height: formData.dogHeight,
-      dog_age: formData.dogAge,
-      is_neutered: formData.isNeutered,
-      inquiry_type: formData.inquiryType ? t(`booking.form.inquiryOptions.${formData.inquiryType}`) : '',
-      dog_socialization: formData.dogSocialization,
-      problem_behaviors: formData.problemBehaviors,
-      allergies: formData.allergies,
-      start_date: formData.startDate,
-      end_date: formData.endDate,
-      part_time_days: formData.partTimeDays,
-      chip_number: formData.chipNumber,
-      address: formData.address,
-      city: formData.city,
-      postal_code: formData.postalCode,
-      personnummer: formData.personnummer,
-      additional_info: formData.additionalInfo,
-      reply_to: formData.email,
-      request_date: new Date().toLocaleDateString()
-    };
+        from_name: formData.name,
+        from_email: formData.email,
+        phone: formData.phone,
+        dog_name: formData.dogName,
+        dog_breed: formData.dogBreed,
+        dog_gender: formData.dogGender,
+        dog_height: formData.dogHeight,
+        dog_age: formData.dogAge,
+        is_neutered: formData.isNeutered,
+        inquiry_type: formData.inquiryType ? t(`booking.form.inquiryOptions.${formData.inquiryType}`) : '',
+        dog_socialization: formData.inquiryType === 'question' ? '' : formData.dogSocialization,
+        problem_behaviors: formData.inquiryType === 'question' ? '' : formData.problemBehaviors,
+        allergies: formData.inquiryType === 'question' ? '' : formData.allergies,
+        start_date: dates.startDate,
+        end_date: dates.endDate,
+        part_time_days: formData.inquiryType === 'partTime' ? formData.partTimeDays : '',
+        additional_info: formData.additionalInfo,
+        reply_to: formData.email,
+        request_date: new Date().toLocaleDateString()
+      };
 
 
-      // Replace with your actual EmailJS Service ID, Template ID, and Public Key
-      await emailjs.send(
-        import.meta.env.VITE_EMAILJS_SERVICE_ID, 
-        import.meta.env.VITE_EMAILJS_BOOKING_TEMPLATE_ID,
-        templateParams,
-        import.meta.env.VITE_EMAILJS_PUBLIC_KEY
-      );
-
-      // Only after the original inbox accepted the inquiry. Never block the
-      // customer's receipt (or retry the original mail) if the notice fails.
-      if (import.meta.env.VITE_BOOKING_INTAKE_NOTICE === 'true') {
-        void sendBookingIntakeNotice({
-          inquiryType: formData.inquiryType,
-          dogName: formData.dogName,
-          startDate: formData.startDate,
-          endDate: formData.endDate,
-        }).catch(() => console.warn('Booking intake notice could not be submitted'));
-      }
-
-      // Send auto-reply to the customer
       const autoReplyParams = {
         from_name: formData.name,
         from_email: formData.email,
@@ -163,41 +106,52 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
         reply_to: 'info@cleverdog.se', // Your email for replies
       };
 
-      await emailjs.send(
-        import.meta.env.VITE_EMAILJS_SERVICE_ID,
-        import.meta.env.VITE_EMAILJS_AUTOREPLY_TEMPLATE_ID,
-        autoReplyParams,
-        import.meta.env.VITE_EMAILJS_PUBLIC_KEY
-      );
-
-      setIsSubmitting(false);
-      setFormSuccess(true);
-      // Reset form after successful submission
-      setFormData({
-        name: '',
-        email: '',
-        phone: '',
-        dogName: '',
-        dogBreed: '',
-        dogGender: '',
-        dogHeight: '',
-        dogAge: '',
-        isNeutered: '',
-        inquiryType: '',
-        additionalInfo: '',
-        dogSocialization: '',
-        problemBehaviors: '',
-        allergies: '',
-        startDate: '',
-        endDate: '',
-        partTimeDays: '',
-        chipNumber: '',
-        address: '',
-        city: '',
-        postalCode: '',
-        personnummer: '',
+      await submitInquiry({
+        save: () => saveApplication({
+          owner_name: formData.name,
+          owner_email: formData.email,
+          owner_phone: formData.phone || undefined,
+          dog_name: formData.dogName || '',
+          dog_breed: formData.dogBreed || undefined,
+          dog_gender: formData.dogGender || undefined,
+          dog_height: formData.dogHeight || undefined,
+          dog_age: formData.dogAge || undefined,
+          is_neutered: formData.isNeutered || undefined,
+          service_type: formData.inquiryType || '',
+          days_per_week: formData.inquiryType === 'partTime' ? formData.partTimeDays : undefined,
+          start_date: dates.startDate || undefined,
+          end_date: dates.endDate || undefined,
+          part_time_days: formData.inquiryType === 'partTime' ? formData.partTimeDays || undefined : undefined,
+          dog_socialization: formData.inquiryType === 'question' ? '' : formData.dogSocialization || undefined,
+          problem_behaviors: formData.inquiryType === 'question' ? '' : formData.problemBehaviors || undefined,
+          allergies: formData.inquiryType === 'question' ? '' : formData.allergies || undefined,
+          additional_info: formData.additionalInfo || undefined,
+        }),
+        emailStaff: () => emailjs.send(
+          import.meta.env.VITE_EMAILJS_SERVICE_ID,
+          import.meta.env.VITE_EMAILJS_BOOKING_TEMPLATE_ID,
+          templateParams,
+          import.meta.env.VITE_EMAILJS_PUBLIC_KEY
+        ),
+        emailReceipt: () => emailjs.send(
+          import.meta.env.VITE_EMAILJS_SERVICE_ID,
+          import.meta.env.VITE_EMAILJS_AUTOREPLY_TEMPLATE_ID,
+          autoReplyParams,
+          import.meta.env.VITE_EMAILJS_PUBLIC_KEY
+        ),
+        notify: import.meta.env.VITE_BOOKING_INTAKE_NOTICE === 'true'
+          ? () => sendBookingIntakeNotice({
+            inquiryType: formData.inquiryType,
+            dogName: formData.dogName,
+            startDate: dates.startDate,
+            endDate: dates.endDate,
+          })
+          : undefined,
       });
-      
+
+      setFormSuccess(true);
+      setFormData(initialFormData);
+
       // Close the form after a short delay
       setTimeout(() => {
         onClose();
@@ -205,8 +159,10 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
       }, 3000);
     } catch (error: unknown) {
       console.error('Error submitting form:', error);
-      setIsSubmitting(false);
       setFormError(t('booking.form.errorMessage') || 'An error occurred when sending your booking request. Please try again later.');
+    } finally {
+      submitting.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -239,7 +195,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
             <p>{t('booking.form.successMessage') || 'Thank you for your booking request! We will reply shortly.'}</p>
           </div>
         ) : (
-          <form ref={formRef} onSubmit={handleSubmit} className="p-6">
+          <form onSubmit={handleSubmit} className="p-6">
             {/* Owner Information Section */}
             <div className="mb-6">
               <div className="flex items-center mb-4">
@@ -301,81 +257,6 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
                   </div>
                 </div>
 
-                <div>
-                  <label htmlFor="chipNumber" className="block text-sm font-medium text-gray-700">
-                    {t('booking.form.chipNumber')}
-                  </label>
-                  <input
-                    type="text"
-                    id="chipNumber"
-                    name="chipNumber"
-                    value={formData.chipNumber}
-                    onChange={handleChange}
-                    required
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="address" className="block text-sm font-medium text-gray-700">
-                    {t('booking.form.address')}
-                  </label>
-                  <input
-                    type="text"
-                    id="address"
-                    name="address"
-                    value={formData.address}
-                    onChange={handleChange}
-                    required
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="city" className="block text-sm font-medium text-gray-700">
-                      {t('booking.form.city')}
-                    </label>
-                    <input
-                      type="text"
-                      id="city"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      required
-                      className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="postalCode" className="block text-sm font-medium text-gray-700">
-                      {t('booking.form.postalCode')}
-                    </label>
-                    <input
-                      type="text"
-                      id="postalCode"
-                      name="postalCode"
-                      value={formData.postalCode}
-                      onChange={handleChange}
-                      required
-                      className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="personnummer" className="block text-sm font-medium text-gray-700">
-                    {t('booking.form.personnummer')}
-                  </label>
-                  <input
-                    type="text"
-                    id="personnummer"
-                    name="personnummer"
-                    value={formData.personnummer}
-                    onChange={handleChange}
-                    required
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
-                  />
-                </div>
               </div>
             </div>
             
@@ -497,6 +378,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
                   <select
                     id="inquiryType"
                     name="inquiryType"
+                    required
                     value={formData.inquiryType}
                     onChange={handleChange}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary text-gray-700"
@@ -524,6 +406,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
                           type="date"
                           id="startDate"
                           name="startDate"
+                          required
                           value={formData.startDate}
                           onChange={handleChange}
                           className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
@@ -560,6 +443,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
                             type="date"
                             id="startDate"
                             name="startDate"
+                          required
                             value={formData.startDate}
                             onChange={handleChange}
                             className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"
@@ -573,6 +457,8 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
                             type="date"
                             id="endDate"
                             name="endDate"
+                            required
+                            min={formData.startDate || undefined}
                             value={formData.endDate}
                             onChange={handleChange}
                             className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary"

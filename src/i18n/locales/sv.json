@@ -372,6 +372,12 @@
         "endDate": "Slutdatum",
         "partTimeDays": "Vilka dagar i veckan?",
         "partTimeDaysPlaceholder": "T.ex., måndagar och onsdagar",
+        "validation": {
+          "service": "Välj vad din förfrågan gäller.",
+          "startDate": "Ange ett giltigt startdatum.",
+          "endDate": "Ange ett giltigt slutdatum.",
+          "dateOrder": "Slutdatumet kan inte vara före startdatumet."
+        },
         "selectInquiry": "Välj ärende",
         "additionalInfo": "Övrig information",
         "additionalInfoPlaceholder": "Exempelvis särskilda önskemål eller frågor",

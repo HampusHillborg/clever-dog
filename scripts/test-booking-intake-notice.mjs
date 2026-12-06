@@ -40,10 +40,9 @@ test('submits to the same-origin form and reports rejected delivery attempts', a
   await assert.rejects(sendBookingIntakeNotice(sample, async () => new Response(null, { status: 429 })));
 });
 
-test('the existing company email remains first and the notice defaults off', () => {
+test('the website keeps the company and receipt templates and the notice defaults off', () => {
   const source = readFileSync(new URL('../src/components/BookingForm.tsx', import.meta.url), 'utf8');
-  const booking = source.indexOf('VITE_EMAILJS_BOOKING_TEMPLATE_ID');
-  const notice = source.indexOf("VITE_BOOKING_INTAKE_NOTICE === 'true'");
-  const reply = source.indexOf('VITE_EMAILJS_AUTOREPLY_TEMPLATE_ID');
-  assert.ok(booking !== -1 && booking < notice && notice < reply);
+  assert.match(source, /emailStaff: \(\) => emailjs\.send\([\s\S]*?VITE_EMAILJS_BOOKING_TEMPLATE_ID/);
+  assert.match(source, /emailReceipt: \(\) => emailjs\.send\([\s\S]*?VITE_EMAILJS_AUTOREPLY_TEMPLATE_ID/);
+  assert.match(source, /notify: import\.meta\.env\.VITE_BOOKING_INTAKE_NOTICE === 'true'[\s\S]*?: undefined/);
 });

@@ -690,197 +690,59 @@ export type Application = {
 // Input type for creating a new application (excludes auto-generated fields)
 export type ApplicationInput = Omit<Application, 'id' | 'status' | 'created_at' | 'updated_at' | 'matched_dog_id' | 'matched_by' | 'matched_at' | 'admin_notes'>;
 
-// Save a new application
-export const saveApplication = async (input: ApplicationInput): Promise<Application> => {
-  const now = new Date().toISOString();
-  const newApplication: Application = {
-    ...input,
-    id: generateUUID(),
-    status: 'new',
-    created_at: now,
-    updated_at: now
-  };
-
-  // Always save to localStorage first as backup
-  const saved = localStorage.getItem('cleverApplications');
-  const applications: Application[] = saved ? JSON.parse(saved) : [];
-  applications.push(newApplication);
-  localStorage.setItem('cleverApplications', JSON.stringify(applications));
-
-  // Try to save to Supabase if available
-  if (isSupabaseAvailable()) {
-    try {
-      const insertData: any = {
-        owner_name: input.owner_name,
-        owner_email: input.owner_email,
-        owner_phone: input.owner_phone || null,
-        owner_address: input.owner_address || null,
-        owner_city: input.owner_city || null,
-        owner_postal_code: input.owner_postal_code || null,
-        owner_personnummer: input.owner_personnummer || null,
-        dog_name: input.dog_name,
-        dog_breed: input.dog_breed || null,
-        dog_gender: input.dog_gender || null,
-        dog_height: input.dog_height || null,
-        dog_age: input.dog_age || null,
-        dog_chip_number: input.dog_chip_number || null,
-        is_neutered: input.is_neutered || null,
-        service_type: input.service_type,
-        days_per_week: input.days_per_week || null,
-        start_date: input.start_date || null,
-        end_date: input.end_date || null,
-        part_time_days: input.part_time_days || null,
-        dog_socialization: input.dog_socialization || null,
-        problem_behaviors: input.problem_behaviors || null,
-        allergies: input.allergies || null,
-        additional_info: input.additional_info || null,
-        message: input.message || null,
-        status: 'new'
-      };
-
-      const { data, error } = await supabase!
-        .from('applications')
-        .insert(insertData)
-        .select()
-        .single();
-
-      if (!error && data) {
-        // Update localStorage with the server response (includes server-generated ID and timestamps)
-        const index = applications.findIndex(a => a.id === newApplication.id);
-        if (index >= 0) {
-          applications[index] = data as Application;
-          localStorage.setItem('cleverApplications', JSON.stringify(applications));
-          return data as Application;
-        }
-      } else {
-        console.warn('Failed to save application to database, using localStorage version:', error);
-      }
-    } catch (error) {
-      console.warn('Error saving application to database, using localStorage version:', error);
-    }
-  }
-
-  return newApplication;
+// Public form intake. Deliberately request no returned row: anonymous
+// clients may submit applications, but must never read them back.
+export const saveApplication = async (input: ApplicationInput): Promise<void> => {
+  if (!supabase) throw new Error('Supabase ej konfigurerad');
+  const { error } = await supabase.from('applications').insert({
+    owner_name: input.owner_name,
+    owner_email: input.owner_email,
+    owner_phone: input.owner_phone || null,
+    dog_name: input.dog_name,
+    dog_breed: input.dog_breed || null,
+    dog_gender: input.dog_gender || null,
+    dog_height: input.dog_height || null,
+    dog_age: input.dog_age || null,
+    is_neutered: input.is_neutered || null,
+    service_type: input.service_type,
+    days_per_week: input.days_per_week || null,
+    start_date: input.start_date || null,
+    end_date: input.end_date || null,
+    part_time_days: input.part_time_days || null,
+    dog_socialization: input.dog_socialization || null,
+    problem_behaviors: input.problem_behaviors || null,
+    allergies: input.allergies || null,
+    additional_info: input.additional_info || null,
+  });
+  if (error) throw error;
 };
 
-// Get all applications with optional filters
+// Always use the shared database, not a local cache that can contain old
+// customer details or unsynced applications.
 export const getApplications = async (filters?: { status?: string }): Promise<Application[]> => {
-  let applications: Application[] = [];
-
-  // Try Supabase first
-  if (isSupabaseAvailable()) {
-    try {
-      let query = supabase!
-        .from('applications')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (filters?.status) {
-        query = query.eq('status', filters.status);
-      }
-
-      const { data, error } = await query;
-
-      if (!error && data) {
-        // Also sync to localStorage as backup
-        localStorage.setItem('cleverApplications', JSON.stringify(data as Application[]));
-        return (data as any) as Application[];
-      } else {
-        console.warn('Error fetching from database, falling back to localStorage:', error);
-      }
-    } catch (error) {
-      console.warn('Error fetching from database, falling back to localStorage:', error);
-    }
-  }
-
-  // Fallback to localStorage
-  const saved = localStorage.getItem('cleverApplications');
-  applications = saved ? JSON.parse(saved) : [];
-
-  // Apply filters
-  if (filters?.status) {
-    applications = applications.filter(a => a.status === filters.status);
-  }
-
-  return applications.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  if (!supabase) throw new Error('Supabase ej konfigurerad');
+  let query = supabase.from('applications').select('*').order('created_at', { ascending: false });
+  if (filters?.status) query = query.eq('status', filters.status);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as Application[];
 };
 
-// Update an existing application
 export const updateApplication = async (id: string, updates: Partial<Application>): Promise<Application> => {
-  const saved = localStorage.getItem('cleverApplications');
-  const applications: Application[] = saved ? JSON.parse(saved) : [];
-  const index = applications.findIndex(a => a.id === id);
-
-  if (index < 0) {
-    throw new Error('Application not found');
-  }
-
-  // Update local copy
-  const updated = {
-    ...applications[index],
-    ...updates,
-    updated_at: new Date().toISOString()
-  };
-  applications[index] = updated;
-  localStorage.setItem('cleverApplications', JSON.stringify(applications));
-
-  // Try to update in Supabase
-  if (isSupabaseAvailable()) {
-    try {
-      const updateData: Record<string, any> = {};
-      Object.keys(updates).forEach(key => {
-        if (key !== 'id' && key !== 'created_at') {
-          updateData[key] = (updates as any)[key];
-        }
-      });
-      updateData.updated_at = new Date().toISOString();
-
-      const { data, error } = await (supabase!.from('applications' as any) as any)
-        .update(updateData)
-        .eq('id', id)
-        .select()
-        .single();
-
-      if (!error && data) {
-        // Update localStorage with server response
-        applications[index] = data as Application;
-        localStorage.setItem('cleverApplications', JSON.stringify(applications));
-        return data as Application;
-      } else {
-        console.warn('Failed to update application in database:', error);
-      }
-    } catch (error) {
-      console.warn('Error updating application in database:', error);
-    }
-  }
-
-  return updated;
+  if (!supabase) throw new Error('Supabase ej konfigurerad');
+  const updateData = { ...updates, updated_at: new Date().toISOString() };
+  delete updateData.id;
+  delete updateData.created_at;
+  const { data, error } = await supabase.from('applications')
+    .update(updateData).eq('id', id).select().single();
+  if (error) throw error;
+  return data as Application;
 };
 
-// Delete an application
 export const deleteApplication = async (id: string): Promise<void> => {
-  const saved = localStorage.getItem('cleverApplications');
-  if (saved) {
-    const applications: Application[] = JSON.parse(saved);
-    const filtered = applications.filter(a => a.id !== id);
-    localStorage.setItem('cleverApplications', JSON.stringify(filtered));
-  }
-
-  // Try to delete from Supabase if available
-  if (isSupabaseAvailable()) {
-    try {
-      const { error } = await supabase!
-        .from('applications' as any)
-        .delete()
-        .eq('id', id);
-
-      if (error) {
-        console.warn('Failed to delete application from database:', error);
-      }
-    } catch (error) {
-      console.warn('Error deleting application from database:', error);
-    }
-  }
+  if (!supabase) throw new Error('Supabase ej konfigurerad');
+  const { error } = await supabase.from('applications').delete().eq('id', id).select('id').single();
+  if (error) throw error;
 };
 
 // Find potential matching dogs based on phone number, email, and dog name
