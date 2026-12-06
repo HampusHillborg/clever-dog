@@ -19,12 +19,11 @@
     # Enable CORS for images to be loaded from CDNs
     Access-Control-Allow-Origin = "*"
 
-# Specific image formats - webp
+# Public images are not fingerprinted. Let Netlify infer the media type.
 [[headers]]
   for = "/images/*"
   [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-    Content-Type = "image/webp"
+    Cache-Control = "public, max-age=86400"
 
 # Static JavaScript files - they're hashed so can be cached forever
 [[headers]]

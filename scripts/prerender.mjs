@@ -6,6 +6,7 @@ import { renderToPipeableStream } from 'react-dom/server';
 import { createServer } from 'vite';
 
 const dist = resolve('dist');
+const businessId = 'https://cleverdog.se/#clever-dog';
 const template = await readFile(resolve(dist, 'index.html'), 'utf8');
 const manifest = JSON.parse(await readFile(resolve(dist, '.vite/manifest.json'), 'utf8'));
 const rootPattern = /<div id="root">[\s\S]*<\/div>(?=\s*<\/body>)/;
@@ -84,6 +85,16 @@ try {
         {'@type':'ListItem',position:2,name:page.label,item:url},
       ]};
       html = html.replace('</head>',`<script type="application/ld+json">${JSON.stringify(breadcrumb).replaceAll('<','\\u003c')}</script></head>`);
+
+      if (page.path === '/hunddagis' || page.path === '/hundpensionat') {
+        const service = {
+          '@context': 'https://schema.org', '@type': 'Service', '@id': url + '#tjanst',
+          name: page.heading, description: page.description, serviceType: page.label, url,
+          provider: { '@id': businessId },
+          areaServed: ['Staffanstorp', 'Malmö', 'Lund'].map(name => ({ '@type': 'City', name })),
+        };
+        html = html.replace('</head>',`<script type="application/ld+json">${JSON.stringify(service).replaceAll('<','\\u003c')}</script></head>`);
+      }
     }
     const filename = page.path === '/' ? 'index.html' : `${page.path.slice(1)}.html`;
     await writeCompressed(filename,html);

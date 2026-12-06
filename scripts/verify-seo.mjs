@@ -28,7 +28,16 @@ for (const page of pages) {
   for (const match of html.matchAll(/(?:src|href)="(\/assets\/[^"?]+)"/g)) {
     await access(resolve('dist',match[1].slice(1)));
   }
-  for (const match of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(match[1]);
+  const schemas = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map(match=>JSON.parse(match[1]));
+  const business = schemas.find(entity=>entity['@type']==='LocalBusiness');
+  assert.equal(business?.['@id'],'https://cleverdog.se/#clever-dog');
+  assert.ok(html.includes('property="og:image:type" content="image/png"'),`${page}: PNG share image metadata`);
+  if (['hunddagis','hundpensionat'].includes(page)) {
+    const service = schemas.find(entity=>entity['@type']==='Service');
+    assert.equal(service?.url,url);
+    assert.equal(service?.provider?.['@id'],business['@id']);
+  }
   console.log(`SEO checks passed: ${url}`);
 }
 const home = await readFile('dist/index.html','utf8');
