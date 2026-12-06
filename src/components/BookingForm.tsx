@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FaTimes, FaUser, FaDog, FaEnvelope, FaPhone, FaQuestionCircle } from 'react-icons/fa';
 import emailjs from '@emailjs/browser';
 import { saveApplication } from '../lib/database';
+import { sendBookingIntakeNotice } from '../lib/bookingIntakeNotice';
 import { sanitizePhoneInput, isValidPhone, isValidEmail } from '../lib/validation';
 
 interface BookingFormProps {
@@ -140,6 +141,17 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
         templateParams,
         import.meta.env.VITE_EMAILJS_PUBLIC_KEY
       );
+
+      // Only after the original inbox accepted the inquiry. Never block the
+      // customer's receipt (or retry the original mail) if the notice fails.
+      if (import.meta.env.VITE_BOOKING_INTAKE_NOTICE === 'true') {
+        void sendBookingIntakeNotice({
+          inquiryType: formData.inquiryType,
+          dogName: formData.dogName,
+          startDate: formData.startDate,
+          endDate: formData.endDate,
+        }).catch(() => console.warn('Booking intake notice could not be submitted'));
+      }
 
       // Send auto-reply to the customer
       const autoReplyParams = {
