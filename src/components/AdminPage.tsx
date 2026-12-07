@@ -56,6 +56,7 @@ import TodayAttendanceTab from './admin/TodayAttendanceTab';
 import EconomyTab from './admin/EconomyTab';
 import ClosuresAdminTab from './admin/ClosuresAdminTab';
 import CapacityTab from './admin/CapacityTab';
+import DaycareWeekTab from './admin/DaycareWeekTab';
 import StaffSchedulingTab from './admin/scheduling/StaffSchedulingTab';
 import OwnerInput from './admin/OwnerInput';
 import { useAdminBadges } from './admin/useAdminBadges';
@@ -166,7 +167,7 @@ interface DogStatistics {
 }
 
 type AdminView = 'dashboard' | 'contracts' | 'planning-staffanstorp' | 'dogs' | 'boarding-staffanstorp' | 'calendar-staffanstorp' | 'statistics' | 'settings' | 'applications' | 'meetings' | 'staff-schedules' | 'staff-absences' | 'staff-hours' | 'my-schedule' | 'my-absences' | 'customers' | 'booking-requests' | 'admin-messages' | 'customer-stats' | 'today' | 'economy' | 'staffanstorp-hub' | 'closures' | 'capacity';
-type StaffanstorpSubTab = 'planning' | 'calendar' | 'boarding';
+type StaffanstorpSubTab = 'planning' | 'daycare-week' | 'calendar' | 'boarding';
 
 type UserRole = 'admin' | 'employee' | 'platschef';
 
@@ -4696,7 +4697,8 @@ const AdminPage: React.FC = () => {
     <div className="space-y-4">
       <div className="flex bg-white rounded-2xl shadow p-1 gap-1 overflow-x-auto">
         {([
-          ['planning', 'Planering'],
+          ['planning', 'Boxplanering'],
+          ...((userRole === 'admin' || userRole === 'platschef') ? [['daycare-week', 'Veckoschema']] as const : []),
           ['calendar', 'Kalender'],
           ['boarding', 'Pensionat'],
         ] as const).map(([key, label]) => (
@@ -4715,6 +4717,13 @@ const AdminPage: React.FC = () => {
       </div>
       <div>
         {staffanstorpSubTab === 'planning' && renderPlanningStaffanstorp()}
+        {staffanstorpSubTab === 'daycare-week' && (currentUser?.id || !supabase) && (userRole === 'admin' || userRole === 'platschef') && (
+          <DaycareWeekTab key={currentUser?.id ?? 'local'} storageScope={currentUser?.id ?? 'local'}
+            registeredDogs={dogs.flatMap(d => d.isActive !== false &&
+              (d.type === 'fulltime' || d.type === 'parttime-2' || d.type === 'parttime-3')
+              ? [{ id: d.id, name: d.name, plan: d.type }] : [])}
+          />
+        )}
         {staffanstorpSubTab === 'calendar' && renderCalendarStaffanstorp()}
         {staffanstorpSubTab === 'boarding' && renderBoardingStaffanstorp()}
       </div>
