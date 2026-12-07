@@ -56,8 +56,8 @@ export default function ExternalBoardingSync() {
     finally{setBusy(false);}
   };
   return <section aria-labelledby="external-board-title" className="space-y-3 rounded-xl bg-white p-3 shadow sm:p-5">
-    <h2 id="external-board-title" className="text-xl font-bold">Synkade pensionatsvistelser · annan plats</h2>
-    <p className="text-sm text-gray-700">Här ändrar du datum för kopplade vistelser. De här hundarna räknas inte i Staffanstorps boxplanering eller dagisbeläggning.</p>
+    <h2 id="external-board-title" className="text-xl font-bold">Synkade pensionatsvistelser</h2>
+    <p className="text-sm text-gray-700">Här ändrar du datum för kopplade vistelser. Den här listan räknas inte in automatiskt i beläggningen, så att samma bokning inte räknas två gånger.</p>
     <button type="button" onClick={()=>setRevision(r=>r+1)} disabled={loading||busy} className="rounded border px-3 py-2 text-sm">Uppdatera status</button>
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     {error?<p role="alert" className="text-sm">Synklistan gick inte att läsa. Google-kalendern går fortfarande att öppna.</p>

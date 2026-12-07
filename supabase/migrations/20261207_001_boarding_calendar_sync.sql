@@ -1,7 +1,7 @@
 begin;
 
--- Deliberately isolated: these stays are not at the daycare facility and must
--- not feed attendance, physical box planning, or capacity calculations.
+-- Isolated source records, not a second facility. Do not feed attendance, box
+-- planning, or capacity until the same stays can be de-duplicated across sources.
 create table public.external_boarding_sync_stays (
   id uuid primary key default gen_random_uuid(),
   owner_user_id uuid not null references auth.users(id),
