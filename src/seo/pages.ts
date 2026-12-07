@@ -2,7 +2,7 @@ export const servicePages = [
   {
     path: '/hunddagis', label: 'Hunddagis',
     title: 'Hunddagis i Staffanstorp – inskolning & dagisplatser | Clever Dog',
-    description: 'Hunddagis i Staffanstorp med promenader, lek och vila. Läs om inskolning, krav och dagisplatser hos Clever Dog nära Malmö och Lund.',
+    description: 'Jämför heltid, deltid och enstaka dagar på Clever Dogs hunddagis i Staffanstorp. Läs om inskolningen och fråga om en plats för din hund.',
     heading: 'Hunddagis i Staffanstorp',
     intro: 'Hos Clever Dog varvas promenader, lek och aktivering med lugn vila. Vi finns på Malmövägen 7 i Staffanstorp och välkomnar hundägare från Staffanstorp, Malmö, Lund och närområdet.',
     sections: [
@@ -14,15 +14,15 @@ export const servicePages = [
   },
   {
     path: '/hundpensionat', label: 'Hundpensionat',
-    title: 'Hundpensionat i Staffanstorp | Clever Dog nära Malmö & Lund',
-    description: 'Behöver din hund övernattning? Läs om Clever Dogs hundpensionat i Staffanstorp, priser och incheckning. Kontakta oss om tillgänglighet.',
+    title: 'Hundpensionat i Staffanstorp – priser & bokning | Clever Dog',
+    description: 'Planerar du en övernattning? Se priser och incheckning på Clever Dogs hundpensionat i Staffanstorp och fråga om plats för dina datum.',
     heading: 'Hundpensionat i Staffanstorp',
     intro: 'Behöver din hund omsorg när du är bortrest? Clever Dog erbjuder hundpensionat i Staffanstorp, nära Malmö och Lund. Kontakta oss med önskade datum och berätta om hundens behov så att vi kan diskutera vistelsen.',
     sections: [
       { heading: 'Priser för övernattning', text: 'Hundpensionat kostar 400 kr per 24 timmar, eller 450 kr med mat. Storhelgspriset är 800 kr. Se prislistan och kontakta oss för vad som gäller för just dina datum.' },
       { heading: 'Incheckning och praktisk planering', text: 'Incheckning för pensionat sker 10.00–12.00 eller 15.00–17.00. Andra tider medför ett tillägg på 200 kr per påbörjad timme. Stäm av ankomst och hämtning med oss före vistelsen.' },
       { heading: 'Berätta om din hund', text: 'När du kontaktar oss, ange datum, hundens ålder, storlek och hur den fungerar med andra hundar. Berätta också om allergier, mat och särskilda behov. Vi diskuterar förutsättningarna och tillgängligheten innan en vistelse bokas.' },
-      { heading: 'Kontakt och adress', text: 'Du hittar oss på Malmövägen 7, 245 31 Staffanstorp. Ring 073-712 96 50 eller mejla info@cleverdog.se om pensionat och tillgängliga datum. En intresseanmälan är inte en bekräftad bokning.' },
+      { heading: 'Kontakt och adress', text: 'Kontakta oss om tillgängliga datum och stäm av adressen för lämning och hämtning när vistelsen är bekräftad. Ring 073-712 96 50 eller mejla info@cleverdog.se. En intresseanmälan är inte en bekräftad bokning.' },
     ],
   },
   {
@@ -55,3 +55,41 @@ export const servicePages = [
 ] as const;
 
 export type ServicePageData = typeof servicePages[number];
+
+
+type ServiceGuide = {
+  heading: string;
+  steps: readonly { label: string; detail: string }[];
+  links: readonly { href: string; label: string }[];
+};
+
+export const serviceGuides: Partial<Record<ServicePageData['path'], ServiceGuide>> = {
+  '/hunddagis': {
+    heading: 'Vilken dagisplats passar er?',
+    steps: [
+      { label: 'Heltid eller deltid', detail: 'Utgå från vilka av veckans dagar du behöver hjälp. Du kan fråga om heltid fem dagar i veckan eller deltid två eller tre dagar.' },
+      { label: 'Enstaka dag', detail: 'Om du bara behöver omsorg vid ett tillfälle, ange vilket datum du behöver och fråga om en enstaka dagisdag.' },
+      { label: 'Intresseanmälan och inskolning', detail: 'Berätta vilka dagar och vilket startdatum du önskar, samt hundens ålder, storlek och hur den fungerar med andra hundar. Vid ett nytt abonnemang planeras en veckas inskolning före ordinarie start.' },
+    ],
+    links: [
+      { href: '/priser', label: 'Jämför priser för heltid, deltid och enstaka dagar' },
+      { href: '/#daycare-schedule', label: 'Se hur en dag på hunddagiset ser ut' },
+      { href: '/vanliga-fragor', label: 'Läs om vaccination och första besöket' },
+      { href: '/hundpensionat', label: 'Behöver hunden övernatta? Läs om hundpensionatet' },
+    ],
+  },
+  '/hundpensionat': {
+    heading: 'Checklista inför en pensionatsförfrågan',
+    steps: [
+      { label: 'Datum och ungefärliga tider', detail: 'Ange första och sista dagen och när du vill lämna och hämta. Säg till om datumen är flexibla.' },
+      { label: 'Mat och vardagsrutiner', detail: 'Berätta vilken mat hunden brukar äta, om den har allergier och vilka rutiner vi bör känna till.' },
+      { label: 'Hundens behov', detail: 'Beskriv hur hunden brukar fungera med andra hundar och om det finns något vi bör tänka på inför vistelsen.' },
+      { label: 'Invänta bekräftelse', detail: 'Vi återkommer om plats och vad som gäller för era datum. Stäm av totalpris och var hunden ska lämnas innan du åker.' },
+    ],
+    links: [
+      { href: '/priser', label: 'Se dygnspris och storhelgspris för pensionatet' },
+      { href: '/vanliga-fragor', label: 'Läs om vaccination och kontakt inför besöket' },
+      { href: '/hunddagis', label: 'Behöver du omsorg utan övernattning? Läs om hunddagiset' },
+    ],
+  },
+};

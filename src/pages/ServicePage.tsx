@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { useBooking } from '../components/BookingContext';
 import StaffanstorpPricingSection from '../components/staffanstorp/StaffanstorpPricingSection';
 import ServiceLinks from '../seo/ServiceLinks';
-import type { ServicePageData } from '../seo/pages';
+import { serviceGuides, type ServicePageData } from '../seo/pages';
 
 export default function ServicePage({ page }: { page: ServicePageData }) {
   const { openBookingForm } = useBooking();
+  const guide = serviceGuides[page.path];
   useEffect(() => {
     document.title = page.title;
     const setMeta = (selector: string, content: string) => {
@@ -48,7 +49,20 @@ export default function ServicePage({ page }: { page: ServicePageData }) {
           <h2 className="text-2xl font-bold text-gray-900 mb-3">{section.heading}</h2>
           <p className="text-gray-700 text-lg leading-relaxed">{section.text}</p>
         </section>)}
-        <p className="text-gray-700">Se även <a className="text-orange-700 underline" href="/priser">alla priser</a>, <a className="text-orange-700 underline" href="/vanliga-fragor">vanliga frågor</a> och <a className="text-orange-700 underline" href="/#daycare-schedule">en dag på hunddagiset</a>.</p>
+        {guide && <section aria-labelledby="service-guide-details" className="rounded-2xl border border-orange-100 bg-orange-50 p-5 sm:p-8">
+          <h2 id="service-guide-details" className="mb-5 text-2xl font-bold text-gray-900">{guide.heading}</h2>
+          <ol className="ml-5 list-decimal space-y-4 text-gray-700">
+            {guide.steps.map(step => <li key={step.label} className="pl-1">
+              <strong className="block text-gray-900">{step.label}</strong>
+              <p>{step.detail}</p>
+            </li>)}
+          </ol>
+          <ul className="mt-6 space-y-3">
+            {guide.links.map(link => <li key={link.href}>
+              <a className="text-orange-800 underline underline-offset-2" href={link.href}>{link.label}</a>
+            </li>)}
+          </ul>
+        </section>}
       </div>
       {page.path === '/priser' && <StaffanstorpPricingSection />}
       <ServiceLinks />

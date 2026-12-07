@@ -37,6 +37,12 @@ for (const page of pages) {
     const service = schemas.find(entity=>entity['@type']==='Service');
     assert.equal(service?.url,url);
     assert.equal(service?.provider?.['@id'],business['@id']);
+    assert.ok(html.includes('id="service-guide-details"'), `${page}: decision guide prerendered`);
+    const serviceCopy = page === 'hunddagis'
+      ? ['Vilken dagisplats passar er?', 'Jämför priser för heltid, deltid och enstaka dagar']
+      : ['Checklista inför en pensionatsförfrågan', 'Se dygnspris och storhelgspris för pensionatet'];
+    for (const copy of serviceCopy) assert.ok(html.includes(copy), `${page}: contains useful service-specific copy`);
+    assert.ok(!html.includes(page === 'hunddagis' ? 'Checklista inför en pensionatsförfrågan' : 'Vilken dagisplats passar er?'), `${page}: not duplicated across pages`);
   }
   console.log(`SEO checks passed: ${url}`);
 }

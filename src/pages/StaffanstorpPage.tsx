@@ -16,16 +16,6 @@ const GoogleReviewsSection = lazy(() => import('../components/GoogleReviewsSecti
 const ContactSection = lazy(() => import('../components/ContactSection'));
 const Footer = lazy(() => import('../components/Footer'));
 
-// Preload hero images - critical for FCP
-const preloadHeroImages = () => {
-  const sizes = ['small', 'medium', 'large'];
-  sizes.forEach(size => {
-    const img = new Image();
-    img.src = `/src/assets/images/hero/heroweb-${size}.webp`;
-    img.fetchPriority = 'high';
-  });
-};
-
 const StaffanstorpPage: React.FC = () => {
   // Keep client-side metadata aligned with the canonical homepage.
   useEffect(() => {
@@ -81,11 +71,6 @@ const StaffanstorpPage: React.FC = () => {
     updateTwitterTag('twitter:title', 'Hunddagis i Staffanstorp nära Malmö & Lund | Clever Dog');
     updateTwitterTag('twitter:description', 'Tryggt hunddagis och hundpensionat i Staffanstorp, nära Malmö och Lund. Godkänt av Länsstyrelsen.');
     updateTwitterTag('twitter:image', 'https://cleverdog.se/images/clever-dog-social-share.png');
-  }, []);
-
-  // Preload hero images immediately
-  useEffect(() => {
-    preloadHeroImages();
   }, []);
 
   // Add effect to handle anchor links smooth scrolling
