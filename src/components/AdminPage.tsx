@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FaSignOutAlt, FaFilePdf, FaLock, FaCalendarAlt, FaDog, FaPlus, FaEdit, FaTrash, FaInfoCircle, FaChartBar, FaFilter, FaCopy, FaTimes, FaBars, FaClock, FaUsers, FaInbox, FaEnvelope } from 'react-icons/fa';
 import html2pdf from 'html2pdf.js';
 import dogLogo from '../assets/images/logos/Logo.png';
@@ -60,6 +60,8 @@ import StaffSchedulingTab from './admin/scheduling/StaffSchedulingTab';
 import OwnerInput from './admin/OwnerInput';
 import { useAdminBadges } from './admin/useAdminBadges';
 import { sendNotification } from '../lib/notifications';
+import { todayLocalIso } from '../lib/localDate';
+import { assignPlanningDog, copyPlanningAssignments, formatPlanningDate, planningWeekDates, planningWeekNumber, shiftPlanningDate } from '../lib/planning';
 
 interface ContractData {
   // Common fields
@@ -206,6 +208,8 @@ const AdminPage: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [contracts] = useState<ContractData[]>([]);
   const [dogs, setDogs] = useState<Dog[]>([]);
+  const [dogsStatus, setDogsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [dogsRetry, setDogsRetry] = useState(0);
   const [editingDog, setEditingDog] = useState<Dog | null>(null);
   const [isDogModalOpen, setIsDogModalOpen] = useState(false);
   const [boardingRecords, setBoardingRecords] = useState<BoardingRecord[]>([]);
@@ -242,7 +246,16 @@ const AdminPage: React.FC = () => {
   });
   const [planningStaffanstorp, setPlanningStaffanstorp] = useState<Cage[]>([]);
   const [planningHistory, setPlanningHistory] = useState<PlanningData[]>([]);
-  const [currentPlanningDate, setCurrentPlanningDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [currentPlanningDate, setCurrentPlanningDate] = useState(todayLocalIso);
+  const [loadedPlanningDate, setLoadedPlanningDate] = useState<string | null>(null);
+  const [planningLoadError, setPlanningLoadError] = useState('');
+  const [planningReload, setPlanningReload] = useState(0);
+  const [planningSaveMessage, setPlanningSaveMessage] = useState('');
+  const [planningSaving, setPlanningSaving] = useState(false);
+  const planningBusy = useRef(false);
+  const activePlanningDate = useRef(currentPlanningDate);
+  useEffect(() => { activePlanningDate.current = currentPlanningDate; }, [currentPlanningDate]);
+  const planningReady = loadedPlanningDate === currentPlanningDate && !planningLoadError;
   // Search state for dog categories in planning view (location_category)
   const [planningSearch, setPlanningSearch] = useState<Record<string, string>>({});
   // Collapsed state for dog categories in planning view (location_category)
@@ -425,13 +438,6 @@ const AdminPage: React.FC = () => {
   const [isSavingAbsence, setIsSavingAbsence] = useState(false);
   const [hoursViewMonth, setHoursViewMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM format
 
-  // Initialize currentPlanningDate to today when entering planning view (but not if coming from calendar)
-  useEffect(() => {
-    if (currentView === 'planning-staffanstorp' && !currentPlanningDate) {
-      const today = new Date().toISOString().split('T')[0];
-      setCurrentPlanningDate(today);
-    }
-  }, [currentView, currentPlanningDate]);
   const [draggedDog, setDraggedDog] = useState<Dog | null>(null);
   const [linkedCustomers, setLinkedCustomers] = useState<Customer[]>([]);
 
@@ -455,38 +461,25 @@ const AdminPage: React.FC = () => {
     ];
   };
 
-  // Load planning when date changes (from database)
+  const planningViewOpen = currentView === 'planning-staffanstorp' ||
+    (currentView === 'staffanstorp-hub' && staffanstorpSubTab === 'planning');
   useEffect(() => {
-    // Only load if we have a date and boxSettings are loaded
-    if (!currentPlanningDate || !boxSettings.cages.length) {
-      return;
-    }
-
-    const loadPlanningForDate = async () => {
-      // First, clear the current planning state to avoid showing old data
-      // while loading new data for the new date
-      setPlanningStaffanstorp([]);
-
-      // Try to load from database first
-      try {
-        // Load Staffanstorp
-        const staffanstorpData = await getPlanningForDate(currentPlanningDate);
-        if (staffanstorpData && staffanstorpData.cages) {
-          setPlanningStaffanstorp(staffanstorpData.cages);
-        } else {
-          // Fallback to localStorage or create initial
-          setPlanningStaffanstorp(createInitialCages());
-        }
-      } catch (error) {
-        console.error('Error loading planning from database:', error);
-        // Fallback: create initial cages
-        setPlanningStaffanstorp(createInitialCages());
-      }
-    };
-
-    loadPlanningForDate();
+    if (!planningViewOpen) return;
+    let cancelled = false;
+    setLoadedPlanningDate(null);
+    setPlanningLoadError('');
+    setPlanningSaveMessage('');
+    getPlanningForDate(currentPlanningDate).then(data => {
+      if (cancelled) return;
+      setPlanningStaffanstorp(data?.cages ?? createInitialCages());
+      setLoadedPlanningDate(currentPlanningDate);
+    }).catch(() => {
+      if (!cancelled) setPlanningLoadError('Kunde inte läsa planeringen för valt datum.');
+    });
+    return () => { cancelled = true; };
+    // createInitialCages reads boxSettings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPlanningDate]);
+  }, [currentPlanningDate, planningViewOpen, boxSettings, planningReload]);
   const [contractData, setContractData] = useState<ContractData>({
     customerName: '',
     customerAddress: '',
@@ -1202,29 +1195,25 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  // Load dogs from database on mount
+  // Read staff data after sign-in, not while the session is still anonymous.
   useEffect(() => {
-    const loadDogs = async () => {
-      try {
-        const loadedDogs = await fetchDogs();
-        setDogs(loadedDogs);
-        // Also update localStorage as backup
-        localStorage.setItem('cleverDogs', JSON.stringify(loadedDogs));
-      } catch (error) {
-        console.error('Error loading dogs:', error);
-        // Fallback to localStorage
-        const savedDogs = localStorage.getItem('cleverDogs');
-        if (savedDogs) {
-          const parsedDogs = JSON.parse(savedDogs);
-          setDogs(parsedDogs);
-        }
-      }
-    };
-    loadDogs();
-  }, []);
+    if (!isLoggedIn) return;
+    let cancelled = false;
+    setDogsStatus('loading');
+    fetchDogs({ strict: true }).then(loadedDogs => {
+      if (cancelled) return;
+      setDogs(loadedDogs);
+      setDogsStatus('ready');
+    }).catch(error => {
+      console.error('Error loading dogs:', error);
+      if (!cancelled) setDogsStatus('error');
+    });
+    return () => { cancelled = true; };
+  }, [isLoggedIn, dogsRetry]);
 
   // Load planning history from database on mount
   useEffect(() => {
+    if (!isLoggedIn) return;
     const loadPlanningHistory = async () => {
       try {
         const history = await fetchPlanningHistory();
@@ -1241,10 +1230,11 @@ const AdminPage: React.FC = () => {
       }
     };
     loadPlanningHistory();
-  }, []);
+  }, [isLoggedIn]);
 
   // Load boarding records from database on mount
   useEffect(() => {
+    if (!isLoggedIn) return;
     const loadBoardingRecords = async () => {
       try {
         const records = await fetchBoardingRecords();
@@ -1261,50 +1251,36 @@ const AdminPage: React.FC = () => {
       }
     };
     loadBoardingRecords();
-  }, []);
+  }, [isLoggedIn]);
 
-  const savePlanningData = (cages: Cage[]) => {
+  const savePlanningData = async (cages: Cage[]) => {
     const planningData: PlanningData = {
-      id: `${currentPlanningDate}`,
+      id: currentPlanningDate,
       date: currentPlanningDate,
-      cages: cages.map(cage => ({ ...cage, dogs: cage.dogs || [] })),
-      createdAt: new Date().toISOString()
+      cages,
+      createdAt: new Date().toISOString(),
     };
-
-    // Save to database
-    savePlanningDataToDb(planningData).then((savedPlanning) => {
-      const existingIndex = planningHistory.findIndex(p => p.id === savedPlanning.id);
-      let updatedHistory;
-
-      if (existingIndex >= 0) {
-        updatedHistory = planningHistory.map((p, index) =>
-          index === existingIndex ? savedPlanning : p
-        );
-      } else {
-        updatedHistory = [...planningHistory, savedPlanning];
-      }
-
-      setPlanningHistory(updatedHistory);
-      localStorage.setItem('cleverPlanningHistory', JSON.stringify(updatedHistory));
-    }).catch((error) => {
-      console.error('Error saving planning data:', error);
-      // Fallback to localStorage
-      const existingIndex = planningHistory.findIndex(p => p.id === planningData.id);
-      let updatedHistory;
-
-      if (existingIndex >= 0) {
-        updatedHistory = planningHistory.map((p, index) =>
-          index === existingIndex ? planningData : p
-        );
-      } else {
-        updatedHistory = [...planningHistory, planningData];
-      }
-
-      setPlanningHistory(updatedHistory);
-      localStorage.setItem('cleverPlanningHistory', JSON.stringify(updatedHistory));
-    });
+    const saved = await savePlanningDataToDb(planningData);
+    setPlanningHistory(history => [...history.filter(p => p.date !== saved.date), saved]);
+    if (activePlanningDate.current === saved.date) setPlanningStaffanstorp(saved.cages);
   };
 
+  const runPlanningChange = async (change: () => Promise<void | false>, success?: string) => {
+    if (!planningReady || planningBusy.current) return;
+    planningBusy.current = true;
+    setPlanningSaving(true);
+    setPlanningSaveMessage('');
+    try {
+      const changed = await change();
+      if (changed !== false) setPlanningSaveMessage(success ?? 'Planeringen är sparad.');
+    } catch (error) {
+      console.error('Fel när planeringen skulle sparas:', error);
+      setPlanningSaveMessage('Ändringen kunde inte sparas. Kontrollera planeringen innan du försöker igen.');
+    } finally {
+      planningBusy.current = false;
+      setPlanningSaving(false);
+    }
+  };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const getInitialCages = (): Cage[] => {
@@ -2113,113 +2089,49 @@ const AdminPage: React.FC = () => {
 
   const handleDrop = (cageId: string) => {
     if (!draggedDog) return;
-
-    const planning = planningStaffanstorp;
-    const updatePlanning = setPlanningStaffanstorp;
-
-    const updatedCages = planning.map(cage => {
-      // Remove dog from its old cage if it exists
-      if (cage.dogs && cage.dogs.includes(draggedDog.id)) {
-        return { ...cage, dogs: cage.dogs.filter(dogId => dogId !== draggedDog.id) };
-      }
-      // Add dog to the dropped cage
-      if (cage.id === cageId) {
-        return { ...cage, dogs: [...(cage.dogs || []), draggedDog.id] };
-      }
-      return cage;
-    });
-
-    updatePlanning(updatedCages);
-
-    // Auto-save planning data with current date
-    setTimeout(() => {
-      savePlanningData(updatedCages);
-    }, 100);
-
+    const updatedCages = assignPlanningDog(planningStaffanstorp, cageId, draggedDog.id);
     setDraggedDog(null);
+    void runPlanningChange(() => savePlanningData(updatedCages));
   };
 
   const removeDogFromCage = (cageId: string, dogId: string) => {
-    const planning = planningStaffanstorp;
-    const updatePlanning = setPlanningStaffanstorp;
-
-    const updatedCages = planning.map(cage => {
-      if (cage.id === cageId && cage.dogs) {
-        return { ...cage, dogs: cage.dogs.filter(id => id !== dogId) };
-      }
-      return cage;
-    });
-
-    updatePlanning(updatedCages);
-
-    // Auto-save planning data
-    setTimeout(() => {
-      savePlanningData(updatedCages);
-    }, 100);
+    const updatedCages = planningStaffanstorp.map(cage => cage.id === cageId
+      ? { ...cage, dogs: (cage.dogs ?? []).filter(id => id !== dogId) }
+      : cage);
+    void runPlanningChange(() => savePlanningData(updatedCages));
   };
 
   const resetCages = () => {
+    if (!planningReady || planningBusy.current) return;
     if (confirm('Är du säker på att du vill återställa alla burar för denna dag?')) {
-      const newCages = createInitialCages();
-      setPlanningStaffanstorp(newCages);
-
-      // Save to database
-      setTimeout(() => {
-        savePlanningData(newCages);
-      }, 100);
+      void runPlanningChange(() => savePlanningData(createInitialCages()));
     }
   };
 
-  // Copy planning from another date
-  const copyPlanningFromDate = async (
-    sourceDate: string,
-    includeBoarding: boolean
-  ) => {
-    try {
-      // Get planning from source date
-      const sourcePlanning = await getPlanningForDate(sourceDate);
-
-      if (!sourcePlanning || !sourcePlanning.cages) {
-        alert(`Ingen planering hittades för ${new Date(sourceDate).toLocaleDateString('sv-SE')}`);
-        return;
-      }
-
-      // Get boarding dogs for current date to filter them out if needed
-      const currentDateBoardingRecords = boardingRecords.filter(record =>
-        !record.isArchived &&
-        record.startDate <= currentPlanningDate &&
-        record.endDate >= currentPlanningDate
-      );
-      const boardingDogIds = currentDateBoardingRecords.map(record => record.dogId);
-
-      // Copy cages and optionally filter out boarding dogs
-      const copiedCages: Cage[] = sourcePlanning.cages.map(cage => {
-        const copiedDogs = (cage.dogs || []).filter(dogId => {
-          if (!includeBoarding && boardingDogIds.includes(dogId)) {
-            return false; // Exclude boarding dogs
-          }
-          return true; // Include all dogs or only non-boarding dogs
-        });
-        return {
-          ...cage,
-          dogs: copiedDogs
-        };
-      });
-
-      // Update planning state
-      setPlanningStaffanstorp(copiedCages);
-
-      // Save to database
-      setTimeout(() => {
-        savePlanningData(copiedCages);
-      }, 100);
-
+  const copyPlanningFromDate = (sourceDate: string, includeBoarding: boolean) => {
+    if (sourceDate >= currentPlanningDate) {
+      setPlanningSaveMessage('Välj ett tidigare datum att kopiera från.');
       setIsCopyModalOpen(false);
-      alert(`Planering kopierad från ${new Date(sourceDate).toLocaleDateString('sv-SE')}`);
-    } catch (error) {
-      console.error('Error copying planning:', error);
-      alert('Fel uppstod vid kopiering av planering');
+      return;
     }
+    void runPlanningChange(async () => {
+      const sourcePlanning = await getPlanningForDate(sourceDate);
+      if (!sourcePlanning) {
+        setIsCopyModalOpen(false);
+        setPlanningSaveMessage(`Ingen planering hittades för ${formatPlanningDate(sourceDate)}.`);
+        return false;
+      }
+      const boardingDogIds = new Set([
+        ...dogs.filter(dog => dog.type === 'boarding').map(dog => dog.id),
+        ...boardingRecords.filter(record =>
+          !record.isArchived && [sourceDate, currentPlanningDate].some(date =>
+            record.startDate <= date && record.endDate >= date
+          )
+        ).map(record => record.dogId),
+      ]);
+      setIsCopyModalOpen(false);
+      await savePlanningData(copyPlanningAssignments(sourcePlanning.cages, includeBoarding ? new Set() : boardingDogIds));
+    }, `Planeringen kopierades från ${formatPlanningDate(sourceDate)}.`);
   };
 
   const generateContractHTML = (): string => {
@@ -3887,6 +3799,7 @@ const AdminPage: React.FC = () => {
 
       // Exclude assigned and boarding dogs
       return dogs.filter(dog =>
+        dog.isActive !== false &&
         !assignedDogIds.includes(dog.id) &&
         !boardingDogIds.includes(dog.id)
       );
@@ -3910,30 +3823,15 @@ const AdminPage: React.FC = () => {
     const searchKeyPrefix = 'staffanstorp';
 
     // Count planned dogs
-    const plannedDogsCount = planning.reduce((total, cage) => {
-      return total + (cage.dogs?.length || 0);
-    }, 0);
+    const plannedDogsCount = new Set(planning.flatMap(cage => cage.dogs ?? [])).size;
 
-    // Format date for display
-    const formatDateDisplay = (dateString: string) => {
-      const date = new Date(dateString);
-      const dayNames = ['Söndag', 'Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag'];
-      const dayName = dayNames[date.getDay()];
-      return `${dayName} ${date.getDate()}/${date.getMonth() + 1} ${date.getFullYear()}`;
-    };
-
-    // Navigate dates (day/week)
+    const formatDateDisplay = (date: string) =>
+      formatPlanningDate(date, { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' });
     const navigateDate = (days: number) => {
-      const currentDate = new Date(currentPlanningDate);
-      currentDate.setDate(currentDate.getDate() + days);
-      setCurrentPlanningDate(currentDate.toISOString().split('T')[0]);
+      if (!planningBusy.current) setCurrentPlanningDate(date => shiftPlanningDate(date, days));
     };
-
-    const navigateWeek = (direction: 'prev' | 'next') => {
-      navigateDate(direction === 'next' ? 7 : -7);
-    };
-
-    const isToday = currentPlanningDate === new Date().toISOString().split('T')[0];
+    const navigateWeek = (direction: 'prev' | 'next') => navigateDate(direction === 'next' ? 7 : -7);
+    const isToday = currentPlanningDate === todayLocalIso();
 
     return (
       <div className="space-y-3 sm:space-y-6">
@@ -3944,9 +3842,11 @@ const AdminPage: React.FC = () => {
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <label className="text-sm sm:text-base font-semibold text-gray-700 whitespace-nowrap">Datum:</label>
               <input
+                aria-label="Planeringsdatum"
                 type="date"
                 value={currentPlanningDate}
-                onChange={(e) => setCurrentPlanningDate(e.target.value)}
+                disabled={planningSaving}
+                onChange={(e) => { if (e.target.value) setCurrentPlanningDate(e.target.value); }}
                 className="flex-1 sm:flex-none px-3 sm:px-4 py-2 border border-gray-300 rounded-lg bg-white text-gray-800 text-sm sm:text-base font-medium focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
               />
             </div>
@@ -3965,8 +3865,8 @@ const AdminPage: React.FC = () => {
 
             {/* Planned Dogs Counter */}
             <div className="flex items-center gap-2 bg-blue-50 border-2 border-blue-300 rounded-lg px-4 py-2">
-              <span className="text-sm sm:text-base font-semibold text-gray-700">Inplanerade hundar:</span>
-              <span className="text-xl sm:text-2xl font-bold text-blue-700">{plannedDogsCount}</span>
+              <span className="text-sm sm:text-base font-semibold text-gray-700">Boxplacerade hundar:</span>
+              <span className="text-xl sm:text-2xl font-bold text-blue-700">{planningReady ? plannedDogsCount : '–'}</span>
             </div>
           </div>
 
@@ -3975,6 +3875,7 @@ const AdminPage: React.FC = () => {
             {/* Date Navigation */}
             <div className="flex items-center gap-2 flex-wrap">
               <button
+                disabled={planningSaving}
                 onClick={() => navigateWeek('prev')}
                 className="px-3 sm:px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-colors"
                 title="Föregående vecka"
@@ -3983,6 +3884,7 @@ const AdminPage: React.FC = () => {
                 <span className="sm:hidden">← V</span>
               </button>
               <button
+                disabled={planningSaving}
                 onClick={() => navigateDate(-1)}
                 className="px-3 sm:px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-colors"
                 title="Föregående dag"
@@ -3990,13 +3892,15 @@ const AdminPage: React.FC = () => {
                 ←
               </button>
               <button
-                onClick={() => setCurrentPlanningDate(new Date().toISOString().split('T')[0])}
+                disabled={planningSaving}
+                onClick={() => setCurrentPlanningDate(todayLocalIso())}
                 className={`px-3 sm:px-4 py-2 rounded-lg transition-colors text-sm ${isToday ? 'bg-primary text-white' : 'bg-blue-100 text-blue-700 hover:bg-blue-200'}`}
                 title="Gå till idag"
               >
                 Idag
               </button>
               <button
+                disabled={planningSaving}
                 onClick={() => navigateDate(1)}
                 className="px-3 sm:px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-colors"
                 title="Nästa dag"
@@ -4004,6 +3908,7 @@ const AdminPage: React.FC = () => {
                 →
               </button>
               <button
+                disabled={planningSaving}
                 onClick={() => navigateWeek('next')}
                 className="px-3 sm:px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-colors"
                 title="Nästa vecka"
@@ -4016,6 +3921,7 @@ const AdminPage: React.FC = () => {
             {/* Action Buttons */}
             <div className="flex items-center gap-2">
               <button
+                disabled={!planningReady || planningSaving}
                 onClick={() => setIsCopyModalOpen(true)}
                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors shadow-sm"
               >
@@ -4024,6 +3930,7 @@ const AdminPage: React.FC = () => {
                 <span className="sm:hidden">Kopiera</span>
               </button>
               <button
+                disabled={!planningReady || planningSaving}
                 onClick={() => resetCages()}
                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-red-500 text-white text-sm rounded-lg hover:bg-red-600 transition-colors shadow-sm"
               >
@@ -4299,7 +4206,18 @@ const AdminPage: React.FC = () => {
     <div className="space-y-3 sm:space-y-6">
       <div className="bg-white rounded-lg shadow-lg p-3 sm:p-6">
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Planering Staffanstorp</h2>
-        {renderPlanning(planningStaffanstorp)}
+        <div role="status" className="mb-3 text-sm text-gray-700">
+          {planningLoadError ? <>
+            {planningLoadError}{' '}
+            <button type="button" className="underline" onClick={() => setPlanningReload(i => i + 1)}>Försök igen</button>
+          </> : !planningReady ? 'Läser planeringen…' : planningSaving ? 'Sparar planeringen…' : planningSaveMessage}
+        </div>
+        {dogsStatus === 'error' && <p role="alert" className="mb-3 text-sm text-red-700">
+          Hundregistret kunde inte läsas.{' '}
+          <button type="button" className="underline" onClick={() => setDogsRetry(i => i + 1)}>Läs in hundregistret igen</button>
+        </p>}
+        <p className="mb-3 text-sm text-gray-600">Boxplacerade hundar visar boxplaceringar, inte vilka hundar som är bokade att komma.</p>
+        {renderPlanning(planningReady ? planningStaffanstorp : [])}
       </div>
     </div>
   );
@@ -4549,31 +4467,11 @@ const AdminPage: React.FC = () => {
   const renderCalendar = () => {
     const locationHistory = planningHistory;
 
-    // Get current week dates
-    const getWeekDates = (date: string) => {
-      const d = new Date(date);
-      const day = d.getDay();
-      const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday
-      const monday = new Date(d.setDate(diff));
-
-      const week = [];
-      for (let i = 0; i < 7; i++) {
-        const date = new Date(monday);
-        date.setDate(monday.getDate() + i);
-        week.push(date.toISOString().split('T')[0]);
-      }
-      return week;
-    };
-
-    const weekDates = getWeekDates(currentPlanningDate);
+    const weekDates = planningWeekDates(currentPlanningDate);
     const dayNames = ['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
 
-    const navigateWeek = (direction: 'prev' | 'next') => {
-      const currentDate = new Date(currentPlanningDate);
-      const days = direction === 'next' ? 7 : -7;
-      currentDate.setDate(currentDate.getDate() + days);
-      setCurrentPlanningDate(currentDate.toISOString().split('T')[0]);
-    };
+    const navigateWeek = (direction: 'prev' | 'next') =>
+      setCurrentPlanningDate(date => shiftPlanningDate(date, direction === 'next' ? 7 : -7));
 
     const getDogsForDate = (date: string) => {
       const dogsForDate: Dog[] = [];
@@ -4629,7 +4527,7 @@ const AdminPage: React.FC = () => {
               <span className="sm:hidden">← V</span>
             </button>
             <span className="text-xs sm:text-sm text-gray-600 whitespace-nowrap">
-              Vecka {Math.ceil(new Date(currentPlanningDate).getDate() / 7)}
+              Vecka {planningWeekNumber(currentPlanningDate)}
             </span>
             <button
               onClick={() => navigateWeek('next')}
@@ -5158,7 +5056,7 @@ const AdminPage: React.FC = () => {
       <div className="space-y-3 sm:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
           <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-            Hundar ({dogs.length}{filteredDogs.length !== dogs.length ? `, visar ${filteredDogs.length}` : ''})
+            Hundar{dogsStatus === 'ready' && ` (${dogs.length}${filteredDogs.length !== dogs.length ? `, visar ${filteredDogs.length}` : ''})`}
           </h2>
           {(userRole === 'admin' || userRole === 'platschef') && (
             <button
@@ -5240,7 +5138,12 @@ const AdminPage: React.FC = () => {
           </div>
         )}
 
-        {dogs.length === 0 ? (
+        {dogsStatus === 'loading' ? <p role="status">Läser hundregistret…</p> : dogsStatus === 'error' ? (
+          <p role="alert">
+            Hundregistret kunde inte läsas.{' '}
+            <button type="button" className="underline" onClick={() => setDogsRetry(i => i + 1)}>Försök igen</button>
+          </p>
+        ) : dogs.length === 0 ? (
           <div className="bg-white rounded-lg shadow-lg p-12 text-center">
             <FaDog className="text-6xl mx-auto mb-4 text-gray-300" />
             <p className="text-gray-500 mb-4">Inga hundar tillagda än</p>
@@ -8522,39 +8425,27 @@ const AdminPage: React.FC = () => {
                 <div className="space-y-2">
                   <button
                     onClick={() => {
-                      const prevDate = new Date(currentPlanningDate);
-                      prevDate.setDate(prevDate.getDate() - 1);
-                      const sourceDate = prevDate.toISOString().split('T')[0];
+                      const sourceDate = shiftPlanningDate(currentPlanningDate, -1);
                       copyPlanningFromDate(sourceDate, copyIncludeBoarding);
                     }}
                     className="w-full px-4 py-3 bg-blue-100 text-blue-800 rounded-lg hover:bg-blue-200 transition-colors text-left"
                   >
                     <div className="font-semibold">Från dagen innan</div>
                     <div className="text-sm text-gray-600">
-                      {(() => {
-                        const prevDate = new Date(currentPlanningDate);
-                        prevDate.setDate(prevDate.getDate() - 1);
-                        return prevDate.toLocaleDateString('sv-SE');
-                      })()}
+                      {formatPlanningDate(shiftPlanningDate(currentPlanningDate, -1))}
                     </div>
                   </button>
 
                   <button
                     onClick={() => {
-                      const prevWeekDate = new Date(currentPlanningDate);
-                      prevWeekDate.setDate(prevWeekDate.getDate() - 7);
-                      const sourceDate = prevWeekDate.toISOString().split('T')[0];
+                      const sourceDate = shiftPlanningDate(currentPlanningDate, -7);
                       copyPlanningFromDate(sourceDate, copyIncludeBoarding);
                     }}
                     className="w-full px-4 py-3 bg-green-100 text-green-800 rounded-lg hover:bg-green-200 transition-colors text-left"
                   >
                     <div className="font-semibold">Från samma veckodag förra veckan</div>
                     <div className="text-sm text-gray-600">
-                      {(() => {
-                        const prevWeekDate = new Date(currentPlanningDate);
-                        prevWeekDate.setDate(prevWeekDate.getDate() - 7);
-                        return prevWeekDate.toLocaleDateString('sv-SE');
-                      })()}
+                      {formatPlanningDate(shiftPlanningDate(currentPlanningDate, -7))}
                     </div>
                   </button>
 
@@ -8565,7 +8456,7 @@ const AdminPage: React.FC = () => {
                       value={customCopyDate}
                       onChange={(e) => setCustomCopyDate(e.target.value)}
                       className="w-full px-3 py-2 border border-purple-300 rounded-md text-purple-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                      max={new Date().toISOString().split('T')[0]}
+                      max={shiftPlanningDate(currentPlanningDate, -1)}
                     />
                     <button
                       onClick={() => {

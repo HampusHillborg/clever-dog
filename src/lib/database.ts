@@ -66,7 +66,7 @@ const generateUUID = (): string => {
 // DOGS CRUD OPERATIONS
 // ============================================================================
 
-export const getDogs = async (): Promise<Dog[]> => {
+export const getDogs = async ({ strict = false } = {}): Promise<Dog[]> => {
   if (!isSupabaseAvailable()) {
     // Fallback to localStorage
     const saved = localStorage.getItem('cleverDogs');
@@ -80,6 +80,7 @@ export const getDogs = async (): Promise<Dog[]> => {
 
   if (error) {
     console.error('[getDogs] supabase error (likely RLS/auth):', error.message, error);
+    if (strict) throw error;
     // Fallback to localStorage on error
     const saved = localStorage.getItem('cleverDogs');
     return saved ? JSON.parse(saved) : [];
@@ -433,24 +434,8 @@ export const savePlanningData = async (planning: PlanningData): Promise<Planning
     return planning;
   }
 
-  // First, check if a planning already exists for this date and location
-  // to reuse the existing ID (important for upsert to work correctly)
-  let planningId = planning.id;
-
-  // If ID is not a UUID, try to find existing planning to get its ID
-  if (!planning.id || !planning.id.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
-    try {
-      const existing = await getPlanningForDate(planning.date);
-      if (existing && existing.id) {
-        planningId = existing.id;
-      } else {
-        planningId = generateUUID();
-      }
-    } catch (error) {
-      // If we can't find existing, generate a new UUID
-      planningId = generateUUID();
-    }
-  }
+  const existing = await getPlanningForDate(planning.date);
+  const planningId = existing?.id ?? generateUUID();
 
   const { data, error } = await supabase!
     .from('planning_history')
@@ -494,19 +479,7 @@ export const getPlanningForDate = async (date: string): Promise<PlanningData | n
     .eq('date', date)
     .maybeSingle();
 
-  if (error) {
-    // Handle 406 and PGRST116 as "not found" cases
-    // PGRST116 = no rows returned
-    // 406 errors can occur with .single() when no rows found
-    if (error.code === 'PGRST116' ||
-      (error.message && error.message.includes('406')) ||
-      (error.message && error.message.includes('multiple')) ||
-      error.message === 'JSON object requested, multiple (or no) rows returned') {
-      return null;
-    }
-    console.error('Error fetching planning for date:', error);
-    return null;
-  }
+  if (error) throw error;
 
   // If no data found, return null
   if (!data) {
