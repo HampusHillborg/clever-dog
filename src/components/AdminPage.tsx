@@ -3096,7 +3096,7 @@ const AdminPage: React.FC = () => {
         { label: 'Intern kalender', detail: 'Veckovy och planeringshistorik', view: 'staffanstorp-hub', subTab: 'calendar' },
         { label: 'Pensionat', detail: 'Pågående och kommande vistelser i admin', view: 'staffanstorp-hub', subTab: 'boarding' },
         ...(manager ? [
-          { label: 'Google · Pensionat', detail: 'Visa den befintliga pensionatskalendern', view: 'staffanstorp-hub', subTab: 'google-boarding' } as const,
+          { label: 'Google · Kalendrar', detail: 'Visa pensionat och hunddagis i Google Kalender', view: 'staffanstorp-hub', subTab: 'google-boarding' } as const,
           { label: 'Stängda dagar', detail: 'Helgdagar och egna stängningar', view: 'closures' } as const,
           { label: 'Kapacitet', detail: 'Gränser för antal hundar per dag', view: 'capacity' } as const,
         ] : []),
@@ -4269,7 +4269,7 @@ const AdminPage: React.FC = () => {
           ...((userRole === 'admin' || userRole === 'platschef') ? [['daycare-week', 'Veckoschema']] as const : []),
           ['calendar', 'Intern kalender'],
           ['boarding', 'Pensionat'],
-          ...(manager ? [['google-boarding', 'Google · Pensionat']] as const : []),
+          ...(manager ? [['google-boarding', 'Google · Kalendrar']] as const : []),
         ] as const).map(([key, label]) => (
           <button
             key={key}
