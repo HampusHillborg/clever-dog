@@ -1678,7 +1678,7 @@ export const setCustomerDogs = async (customerId: string, dogIds: string[]) => {
   }
 };
 
-export const inviteCustomer = async (customerId: string): Promise<{ ok: boolean; error?: string }> => {
+export const inviteCustomer = async (customerId: string, options?: { resend?: boolean }): Promise<{ ok: boolean; error?: string }> => {
   if (!supabase) return { ok: false, error: 'Supabase ej konfigurerad' };
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return { ok: false, error: 'Ej inloggad' };
@@ -1690,10 +1690,12 @@ export const inviteCustomer = async (customerId: string): Promise<{ ok: boolean;
       'authorization': `Bearer ${session.access_token}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ customer_id: customerId }),
+    body: JSON.stringify({ customer_id: customerId, resend: options?.resend === true }),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, error: json.error || `HTTP ${res.status}` };
+  if (!res.ok || json.provider_accepted !== true || json.status_recorded !== true) {
+    return { ok: false, error: json.error || 'Det gick inte att bekräfta att inbjudan skickades.' };
+  }
   return { ok: true };
 };
 

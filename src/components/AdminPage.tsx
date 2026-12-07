@@ -324,7 +324,10 @@ const AdminPage: React.FC = () => {
     allergies: '',
   });
   const [converting, setConverting] = useState(false);
-  const [sendInvite, setSendInvite] = useState(true);
+  const [sendInvite, setSendInvite] = useState(false);
+  const [conversionFeedback, setConversionFeedback] = useState<{ text: string; error: boolean } | null>(null);
+  const conversionInFlight = useRef(false);
+  const convertedInThisSession = useRef(new Set<string>());
 
   // Meetings state
   const [meetings, setMeetings] = useState<Meeting[]>([]);
@@ -5257,6 +5260,8 @@ const AdminPage: React.FC = () => {
   };
 
   const openConvertModal = (app: Application) => {
+    if (conversionInFlight.current || app.status === 'added' || convertedInThisSession.current.has(app.id)) return;
+    setConversionFeedback(null);
     setConvertingApp(app);
     setConvertForm({
       customer_name: app.owner_name || '',
@@ -5276,29 +5281,32 @@ const AdminPage: React.FC = () => {
       problem_behaviors: app.problem_behaviors || '',
       allergies: app.allergies || '',
     });
-    setSendInvite(true);
+    setSendInvite(false);
   };
 
   const handleConvertApplication = async () => {
-    if (!convertingApp) return;
+    if (!convertingApp || !currentUser || !supabase || conversionInFlight.current ||
+      convertingApp.status === 'added' || convertedInThisSession.current.has(convertingApp.id)) return;
     if (!convertForm.customer_name.trim() || !convertForm.customer_email.trim() || !convertForm.dog_name.trim()) {
       alert('Namn, e-post och hundens namn krävs.');
       return;
     }
+    conversionInFlight.current = true;
     setConverting(true);
-    let createdCustomerId: string | null = null;
-    let createdDogId: string | null = null;
+    const applicationId = convertingApp.id;
+    const shouldInvite = sendInvite;
+    let customerId: string | null = null;
     try {
       const customer = await saveCustomer({
-        email: convertForm.customer_email.trim(),
+        email: convertForm.customer_email.trim().toLowerCase(),
         name: convertForm.customer_name.trim(),
         phone: convertForm.customer_phone.trim() || null,
         address: convertForm.customer_address.trim() || null,
         city: convertForm.customer_city.trim() || null,
         personal_number: convertForm.customer_personal_number.trim() || null,
-        invite_status: 'pending',
+        invite_status: 'not_invited',
       });
-      createdCustomerId = customer.id;
+      customerId = customer.id;
 
       const newDog: Dog = {
         id: crypto.randomUUID(),
@@ -5323,37 +5331,43 @@ const AdminPage: React.FC = () => {
         gender: convertForm.dog_gender.trim() || undefined,
       };
       const savedDog = await saveDogToDb(newDog);
-      createdDogId = savedDog.id;
-
-      await setCustomerDogs(customer.id, [savedDog.id]);
-
-      if (sendInvite) {
-        const result = await inviteCustomer(customer.id);
-        if (!result.ok) {
-          console.error('Invite failed:', result.error);
-          alert(`Konto skapat men inbjudningsmail kunde inte skickas: ${result.error}`);
-        }
-      }
-
-      await updateApplication(convertingApp.id, { status: 'added' });
-      await refreshApplications();
-      if (selectedApplication?.id === convertingApp.id) {
-        setSelectedApplication({ ...convertingApp, status: 'added' });
-      }
+      await setCustomerDogs(customerId, [savedDog.id]);
+      const updated = await updateApplication(applicationId, { status: 'added', matched_dog_id: savedDog.id });
+      if (updated.id !== applicationId || updated.status !== 'added') throw new Error('Conversion not acknowledged');
+      convertedInThisSession.current.add(applicationId);
+      setApplications(rows => rows.map(row => row.id === applicationId ? updated : row));
+      setDogs(rows => [...rows.filter(dog => dog.id !== savedDog.id), savedDog]);
+    } catch {
+      if (customerId) convertedInThisSession.current.add(applicationId);
       setConvertingApp(null);
-      alert(sendInvite
-        ? `Kundkonto skapat och inbjudningsmail skickat till ${convertForm.customer_email}`
-        : 'Kundkonto skapat (inget mail skickat).');
-    } catch (error: any) {
-      console.error('Convert failed:', error);
-      alert(`Kunde inte skapa kundkonto: ${error?.message || error}`);
-      // Best-effort cleanup if we got partway through.
-      if (createdDogId && createdCustomerId) {
-        try { await setCustomerDogs(createdCustomerId, []); } catch {}
-      }
-    } finally {
+      setSelectedApplication(null);
+      setConversionFeedback({ error: true, text: customerId
+        ? 'Kontot finns men ansökan kunde inte bekräftas som tillagd. Ingen inbjudan skickades. Kontrollera samma konto under Kunder.'
+        : 'Kundkontot kunde inte bekräftas. Ingen inbjudan skickades. Kontrollera Kunder innan du försöker igen.' });
+      conversionInFlight.current = false;
       setConverting(false);
+      return;
     }
+
+    let invitationConfirmed = false;
+    let invitationError = '';
+    if (shouldInvite) {
+      try {
+        const result = await inviteCustomer(customerId);
+        invitationConfirmed = result.ok;
+        invitationError = result.error ?? '';
+      } catch { /* an unconfirmed response is not a successful invite */ }
+    }
+    setConvertingApp(null);
+    setSelectedApplication(null);
+    setConversionFeedback(shouldInvite
+      ? invitationConfirmed
+        ? { error: false, text: 'Kundkontot är sparat och mejltjänsten tog emot utskicket.' }
+        : { error: true, text: `Kundkontot är sparat, men utskicket kunde inte bekräftas. ${invitationError} Kontrollera samma konto under Kunder innan du försöker igen.` }
+      : { error: false, text: 'Kundkontot är sparat. Ingen inbjudan skickades.' });
+    conversionInFlight.current = false;
+    setConverting(false);
+    void refreshApplications().catch(() => setApplicationsLoadError(true));
   };
 
   const handleConfirmRejection = async () => {
@@ -5590,12 +5604,12 @@ const AdminPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   {getStatusBadge(selectedApplication.status)}
                   <div className="flex gap-2 flex-wrap">
-                    {selectedApplication.status !== 'added' && (
+                    {selectedApplication.status !== 'added' && !convertedInThisSession.current.has(selectedApplication.id) && (
                       <button
                         onClick={() => openConvertModal(selectedApplication)}
                         className="px-3 py-2 bg-primary text-white rounded-md text-sm font-semibold hover:bg-primary/90"
                       >
-                        Skapa kundkonto & bjud in
+                        Skapa kundkonto
                       </button>
                     )}
                     <select
@@ -5885,7 +5899,7 @@ const AdminPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="p-6 space-y-6">
+              <fieldset disabled={converting} className="p-6 space-y-6">
                 <p className="text-sm text-gray-600">
                   Justera fälten innan du skapar kontot. Hundens ägaruppgifter
                   kopplas automatiskt till kunden.
@@ -6004,9 +6018,9 @@ const AdminPage: React.FC = () => {
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={sendInvite}
                     onChange={e => setSendInvite(e.target.checked)} />
-                  Skicka inbjudningsmail till kunden direkt (annars kan du bjuda in senare)
+                  Skicka en inbjudan efter att kundkontot skapats
                 </label>
-              </div>
+              </fieldset>
 
               <div className="sticky bottom-0 bg-white border-t border-gray-200 px-6 py-4 flex justify-end gap-2">
                 <button
@@ -6835,6 +6849,12 @@ const AdminPage: React.FC = () => {
     if (!manager) return renderDashboard();
     return (
       <div className="space-y-4">
+        {conversionFeedback && (
+          <div role={conversionFeedback.error ? 'alert' : 'status'} className="rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900">
+            {conversionFeedback.text}{' '}
+            <button type="button" className="underline" onClick={() => goToAdmin('customers')}>Öppna Kunder</button>
+          </div>
+        )}
         <nav aria-label="Typer av förfrågningar" className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2">
           {requestTabs.map(item => (
             <button key={item.id} type="button" aria-current={section === item.id ? 'page' : undefined}

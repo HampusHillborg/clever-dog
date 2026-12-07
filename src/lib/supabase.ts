@@ -34,12 +34,20 @@ export const supabase = SUPABASE_URL && SUPABASE_ANON_KEY
         // in" behaviour explicit instead of relying on Supabase defaults.
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: false, // Email actions use an isolated, verified session.
       },
     })
   : null;
 
 console.log('Supabase client created:', supabase !== null);
+
+export const createActivationClient = () => SUPABASE_URL && SUPABASE_ANON_KEY
+  ? createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'cleverdog-activation-isolated', persistSession: false,
+      autoRefreshToken: false, detectSessionInUrl: false },
+  })
+  : null;
+
 
 // Type definitions matching our database schema
 export type Dog = {

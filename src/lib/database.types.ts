@@ -1118,6 +1118,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cleverdog_activation_account: { Args: Record<PropertyKey, never>; Returns: string }
+
       save_daycare_week_plan: {
         Args: { p_expected_revision: number; p_entries: Json }
         Returns: { revision: number; updated_at: string }[]

@@ -22,7 +22,7 @@ const Loading = () => (
 
 function DeepLinkBridge() {
   const navigate = useNavigate();
-  useEffect(() => { initDeepLinks(navigate); }, [navigate]);
+  useEffect(() => initDeepLinks(navigate), [navigate]);
   return null;
 }
 

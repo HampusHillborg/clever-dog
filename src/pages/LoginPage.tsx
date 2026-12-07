@@ -11,12 +11,31 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryInfo, setRecoveryInfo] = useState('');
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
+    setRecoveryInfo('');
+    if (recoveryMode) {
+      try {
+        if (!supabase) { setError('Återställning kan inte begäras just nu.'); return; }
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: 'https://cleverdog.se/login/accept-invite',
+        });
+        if (error && (error.status === 429 || (error.status ?? 0) >= 500)) {
+          setError('Återställning kan inte begäras just nu. Vänta en stund och försök igen.');
+          return;
+        }
+        setRecoveryInfo('Om adressen hör till ett konto skickas en återställningslänk. Titta även i skräpposten.');
+      } catch {
+        setError('Återställning kan inte begäras just nu.');
+      } finally { setLoading(false); }
+      return;
+    }
     const res = await signInCustomer(email, password);
     if (!res.ok) {
       setError(res.error || 'Inloggningen misslyckades');
@@ -85,6 +104,7 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {!recoveryMode && (
           <div>
             <label htmlFor="password" className="block text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">
               Lösenord
@@ -103,6 +123,7 @@ export default function LoginPage() {
               />
             </div>
           </div>
+          )}
 
           {error && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-sm text-red-800">
@@ -110,12 +131,17 @@ export default function LoginPage() {
             </div>
           )}
 
+          {recoveryInfo && <p role="status" className="rounded bg-blue-50 p-3 text-sm text-blue-800">{recoveryInfo}</p>}
+          <button type="button" disabled={loading} className="text-sm underline"
+            onClick={() => { setRecoveryMode(value => !value); setError(''); setRecoveryInfo(''); }}>
+            {recoveryMode ? 'Tillbaka till inloggningen' : 'Glömt lösenord?'}
+          </button>
           <button
             type="submit"
             disabled={loading || !email || !password}
             className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-orange-600 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-card hover:shadow-pop"
           >
-            {loading ? 'Loggar in…' : 'Logga in'}
+            {loading ? 'Vänta…' : recoveryMode ? 'Begär återställningslänk' : 'Logga in'}
           </button>
         </form>
 

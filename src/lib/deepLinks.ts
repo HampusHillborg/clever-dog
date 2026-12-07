@@ -1,19 +1,22 @@
-import { App, type URLOpenListenerEvent } from '@capacitor/app';
+import { App } from '@capacitor/app';
 import { isNativeApp } from './platform';
+import { inviteDeepLinkPath } from './accountActivation';
 
 export const initDeepLinks = (navigate: (path: string) => void) => {
   if (!isNativeApp()) return;
-  App.addListener('appUrlOpen', (event: URLOpenListenerEvent) => {
-    // event.url is the full URL incl. scheme, e.g.
-    //   cleverdog://login/accept-invite#access_token=...
-    // or cleverdog://kund
-    try {
-      const url = new URL(event.url);
-      const path = `${url.pathname || '/'}${url.search}${url.hash}`;
-      navigate(path);
-    } catch {
-      // Malformed URL — fall back to dashboard
-      navigate('/kund');
-    }
-  });
+  let active = true;
+  let last: string | null = null;
+  const open = (url: string) => {
+    const path = inviteDeepLinkPath(url);
+    if (!active || !path || path === last) return;
+    last = path;
+    navigate(path);
+  };
+  const listener = App.addListener('appUrlOpen', ({ url }) => open(url));
+  void App.getLaunchUrl().then(result => { if (!last && result?.url) open(result.url); }).catch(() => {});
+  return () => {
+    active = false;
+    void listener.then(handle => handle.remove()).catch(() => {});
+    last = null;
+  };
 };

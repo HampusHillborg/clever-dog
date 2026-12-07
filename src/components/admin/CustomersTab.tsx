@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FaPlus, FaEdit, FaTrash, FaUserPlus } from 'react-icons/fa';
 import {
   getCustomers, saveCustomer, deleteCustomer,
@@ -22,6 +22,9 @@ export default function CustomersTab() {
   const [editing, setEditing] = useState<EditingState>(null);
   const [schedules, setSchedules] = useState<Record<string, number[]>>({});
   const [loading, setLoading] = useState(true);
+  const inviteInFlight = useRef(new Set<string>());
+  const [sendingInvites, setSendingInvites] = useState<string[]>([]);
+  const [inviteFeedback, setInviteFeedback] = useState<Record<string, { error: boolean; message: string }>>({});
 
   const refresh = async () => {
     setLoading(true);
@@ -56,16 +59,20 @@ export default function CustomersTab() {
 
   const save = async () => {
     if (!editing) return;
-    if (!editing.email || !editing.name) {
+    if (!editing.email?.trim() || !editing.name?.trim()) {
       alert('Namn och e-post krävs');
       return;
     }
     try {
-      const { dogIds, ...rest } = editing;
-      // Strip null/undefined optionals so insert payload is clean
-      const payload = Object.fromEntries(
-        Object.entries(rest).filter(([_, v]) => v !== null && v !== undefined && v !== '')
-      ) as Customer;
+      const { id, dogIds } = editing;
+      const payload = {
+        name: editing.name.trim(),
+        email: editing.email.trim().toLowerCase(),
+        phone: editing.phone?.trim() || null,
+        address: editing.address?.trim() || null,
+        city: editing.city?.trim() || null,
+        ...(id ? { id } : { invite_status: 'not_invited' }),
+      };
       const saved = await saveCustomer(payload);
       if (dogIds && dogIds.length > 0) {
         await setCustomerDogs(saved.id, dogIds);
@@ -101,15 +108,28 @@ export default function CustomersTab() {
     refresh();
   };
 
-  const invite = async (id: string) => {
-    if (!confirm('Skicka inbjudan till denna kund?')) return;
-    const res = await inviteCustomer(id);
-    if (!res.ok) {
-      alert(`Misslyckades: ${res.error}`);
-      return;
+  const invite = async (customer: Customer) => {
+    const id = customer.id;
+    if (inviteInFlight.current.has(id)) return;
+    const resend = customer.invite_status === 'invited';
+    if (!resend && customer.invite_status !== 'not_invited') return;
+    if (!window.confirm(resend ? 'Skicka en ny inbjudan till den här kunden?' : 'Skicka inbjudan till den här kunden?')) return;
+    inviteInFlight.current.add(id);
+    setSendingInvites([...inviteInFlight.current]);
+    setInviteFeedback(current => { const next = { ...current }; delete next[id]; return next; });
+    try {
+      const result = await inviteCustomer(id, { resend });
+      setInviteFeedback(current => ({ ...current, [id]: result.ok
+        ? { error: false, message: 'Mejltjänsten tog emot utskicket. Kunden har ännu inte aktiverat kontot.' }
+        : { error: true, message: result.error || 'Utskicket kunde inte bekräftas.' } }));
+    } catch {
+      setInviteFeedback(current => ({ ...current, [id]: { error: true, message: 'Utskicket kunde inte bekräftas. Kontrollera statusen innan du försöker igen.' } }));
+    } finally {
+      try { await refresh(); } finally {
+        inviteInFlight.current.delete(id);
+        setSendingInvites([...inviteInFlight.current]);
+      }
     }
-    alert('Inbjudan skickad!');
-    refresh();
   };
 
   if (loading) return <div>Laddar kunder…</div>;
@@ -143,13 +163,19 @@ export default function CustomersTab() {
                 <td className="p-3">{c.phone || '—'}</td>
                 <td className="p-3">
                   <StatusBadge status={c.invite_status} />
+                  {inviteFeedback[c.id] && (
+                    <p role={inviteFeedback[c.id].error ? 'alert' : 'status'} className="mt-1 text-xs text-gray-700">{inviteFeedback[c.id].message}</p>
+                  )}
                 </td>
                 <td className="p-3 text-right space-x-2">
                   <button onClick={() => startEdit(c)} title="Redigera"
                           className="text-gray-600 hover:text-primary"><FaEdit /></button>
-                  {c.invite_status !== 'accepted' && (
-                    <button onClick={() => invite(c.id)} title="Bjud in"
-                            className="text-gray-600 hover:text-primary"><FaUserPlus /></button>
+                  {(c.invite_status === 'not_invited' || c.invite_status === 'invited') && (
+                    <button type="button" onClick={() => void invite(c)} disabled={sendingInvites.includes(c.id)}
+                      className="inline-flex items-center gap-1 text-gray-700 hover:text-primary disabled:opacity-50">
+                      <FaUserPlus aria-hidden="true" />
+                      {sendingInvites.includes(c.id) ? 'Skickar…' : c.invite_status === 'invited' ? 'Skicka ny länk' : 'Bjud in'}
+                    </button>
                   )}
                   <button onClick={() => remove(c.id)} title="Ta bort"
                           className="text-red-500 hover:text-red-700"><FaTrash /></button>
