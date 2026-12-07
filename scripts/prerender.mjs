@@ -80,6 +80,8 @@ try {
     html = html.replace('</head>', '<style>#root[data-prerendered] [style*="opacity:0;"],#root[data-prerendered] [style$="opacity:0"]{opacity:1!important;transform:none!important}</style></head>');
     html = html.replace('<html lang="sv"', '<html lang="sv" data-seo-build="static-v1"');
     if (page.path !== '/') {
+      // The shared template's homepage alternates do not describe these pages.
+      html = html.replace(/<link rel="alternate" hreflang="(?:sv|x-default)" href="https:\/\/cleverdog\.se\/?"\s*\/?>/g, '');
       const breadcrumb = { '@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
         {'@type':'ListItem',position:1,name:'Clever Dog',item:'https://cleverdog.se/'},
         {'@type':'ListItem',position:2,name:page.label,item:url},

@@ -5,7 +5,8 @@ import ServiceLinks from '../seo/ServiceLinks';
 import { serviceGuides, type ServicePageData } from '../seo/pages';
 
 export default function ServicePage({ page }: { page: ServicePageData }) {
-  const { openBookingForm } = useBooking();
+  const { openBookingForm, openBoardingForm } = useBooking();
+  const isBoarding = page.path === '/hundpensionat';
   const guide = serviceGuides[page.path];
   useEffect(() => {
     document.title = page.title;
@@ -38,7 +39,7 @@ export default function ServicePage({ page }: { page: ServicePageData }) {
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">{page.heading}</h1>
           <p className="text-lg leading-relaxed text-gray-700">{page.intro}</p>
           <div className="flex flex-wrap gap-4 mt-8">
-            <button onClick={openBookingForm} className="rounded-full bg-orange-600 text-white px-6 py-3 font-semibold">Skicka intresseanmälan</button>
+            <button type="button" onClick={isBoarding ? openBoardingForm : openBookingForm} className="rounded-full bg-orange-600 text-white px-6 py-3 font-semibold">{isBoarding ? 'Fråga om plats på pensionatet' : 'Skicka intresseanmälan'}</button>
             <a href="tel:+46737129650" className="rounded-full border border-orange-600 text-orange-800 px-6 py-3 font-semibold">Ring 073-712 96 50</a>
           </div>
           <noscript><p className="mt-4">För intresseanmälan utan JavaScript, ring oss eller mejla <a href="mailto:info@cleverdog.se" className="underline">info@cleverdog.se</a>.</p></noscript>
@@ -69,7 +70,7 @@ export default function ServicePage({ page }: { page: ServicePageData }) {
     </main>
     <footer className="bg-gray-900 text-white py-10"><div className="max-w-4xl mx-auto px-5">
       <p className="font-bold text-xl mb-3">Clever Dog</p>
-      <address className="not-italic mb-3">Malmövägen 7, 245 31 Staffanstorp</address>
+      <address className="not-italic mb-3">Hunddagis och kontakt: Malmövägen 7, 245 31 Staffanstorp</address>
       <p><a href="tel:+46737129650">073-712 96 50</a> · <a href="mailto:info@cleverdog.se">info@cleverdog.se</a></p>
       <p className="mt-5 text-sm"><a href="/integritetspolicy" className="underline">Integritetspolicy</a> · <a href="/" className="underline">Till startsidan</a></p>
     </div></footer>

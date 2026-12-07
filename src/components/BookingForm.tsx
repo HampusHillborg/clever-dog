@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FaTimes, FaUser, FaDog, FaEnvelope, FaPhone, FaQuestionCircle } from 'react-icons/fa';
 import emailjs from '@emailjs/browser';
@@ -8,13 +8,22 @@ import { sendBookingIntakeNotice } from '../lib/bookingIntakeNotice';
 import { sanitizePhoneInput, isValidPhone, isValidEmail } from '../lib/validation';
 
 interface BookingFormProps {
-  isOpen: boolean;
+  initialInquiryType: '' | 'boarding';
   onClose: () => void;
 }
 
-const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
+const BookingForm: React.FC<BookingFormProps> = ({ initialInquiryType, onClose }) => {
   const { t } = useTranslation();
   const submitting = useRef(false);
+  const mounted = useRef(false);
+  const successTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (successTimeout.current !== null) clearTimeout(successTimeout.current);
+    };
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formSuccess, setFormSuccess] = useState(false);
   const [formError, setFormError] = useState('');
@@ -29,7 +38,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
     dogHeight: '',
     dogAge: '',
     isNeutered: '',
-    inquiryType: '',
+    inquiryType: String(initialInquiryType),
     additionalInfo: '',
     dogSocialization: '',
     problemBehaviors: '',
@@ -39,6 +48,10 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
     partTimeDays: '',
   };
   const [formData, setFormData] = useState(initialFormData);
+
+  const handleClose = () => {
+    if (!submitting.current) onClose();
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -149,24 +162,18 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
           : undefined,
       });
 
-      setFormSuccess(true);
-      setFormData(initialFormData);
-
-      // Close the form after a short delay
-      setTimeout(() => {
-        onClose();
-        setFormSuccess(false);
-      }, 3000);
+      if (mounted.current) {
+        setFormSuccess(true);
+        successTimeout.current = setTimeout(onClose, 3000);
+      }
     } catch (error: unknown) {
       console.error('Error submitting form:', error);
-      setFormError(t('booking.form.errorMessage') || 'An error occurred when sending your booking request. Please try again later.');
+      if (mounted.current) setFormError(t('booking.form.errorMessage') || 'An error occurred when sending your booking request. Please try again later.');
     } finally {
       submitting.current = false;
-      setIsSubmitting(false);
+      if (mounted.current) setIsSubmitting(false);
     }
   };
-
-  if (!isOpen) return null;
 
   return (
     <div 
@@ -174,14 +181,15 @@ const BookingForm: React.FC<BookingFormProps> = ({ isOpen, onClose }) => {
       role="dialog" 
       aria-modal="true"
       aria-labelledby="booking-form-title"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === e.currentTarget && handleClose()}
     >
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex justify-between items-center p-6 border-b sticky top-0 bg-white z-10">
           <h3 id="booking-form-title" className="text-xl font-bold text-gray-900">{t('booking.title')}</h3>
           <button 
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-900 p-2 rounded-full hover:bg-gray-100 transition-colors"
+            onClick={handleClose}
+            disabled={isSubmitting}
+            className="text-gray-500 hover:text-gray-900 p-2 rounded-full hover:bg-gray-100 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             aria-label={t('close')}
           >
             <FaTimes />

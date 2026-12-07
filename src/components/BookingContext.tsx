@@ -3,6 +3,7 @@ import BookingForm from './BookingForm';
 
 interface BookingContextType {
   openBookingForm: () => void;
+  openBoardingForm: () => void;
   closeBookingForm: () => void;
 }
 
@@ -17,20 +18,15 @@ export const useBooking = () => {
 };
 
 export const BookingProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [isBookingFormOpen, setIsBookingFormOpen] = useState(false);
-
-  const openBookingForm = () => {
-    setIsBookingFormOpen(true);
-  };
-
-  const closeBookingForm = () => {
-    setIsBookingFormOpen(false);
-  };
+  const [formSession, setFormSession] = useState<{ initialInquiryType: '' | 'boarding' } | null>(null);
+  const openBookingForm = () => setFormSession({ initialInquiryType: '' });
+  const openBoardingForm = () => setFormSession({ initialInquiryType: 'boarding' });
+  const closeBookingForm = () => setFormSession(null);
 
   return (
-    <BookingContext.Provider value={{ openBookingForm, closeBookingForm }}>
+    <BookingContext.Provider value={{ openBookingForm, openBoardingForm, closeBookingForm }}>
       {children}
-      <BookingForm isOpen={isBookingFormOpen} onClose={closeBookingForm} />
+      {formSession && <BookingForm {...formSession} onClose={closeBookingForm} />}
     </BookingContext.Provider>
   );
 };

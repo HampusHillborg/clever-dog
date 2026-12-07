@@ -13,7 +13,15 @@ for (const page of pages) {
   assert.equal(brotliDecompressSync(await readFile(resolve('dist',`${filename}.br`))).toString(),html,'Brotli matches generated page');
   const url = `https://cleverdog.se/${page}`;
   assert.equal((html.match(/<h1(?:\s|>)/g)||[]).length,1,`${page}: exactly one H1`);
-  assert.ok(html.includes(`href="${url}"`),`${page}: self canonical`);
+  const head = html.split('</head>')[0];
+  assert.equal(head.match(/<link rel="canonical" href="([^"]*)"\s*\/?>/)?.[1], url, `${page}: self canonical`);
+  const alternates = [...head.matchAll(/<link rel="alternate" hreflang="(sv|x-default)" href="([^"]*)"\s*\/?>/g)];
+  if (page) assert.equal(alternates.length, 0, `${page}: no inherited homepage language alternates`);
+  else assert.deepEqual(alternates.map(match => [match[1], new URL(match[2]).href]), [['sv', url], ['x-default', url]], 'Homepage keeps its own language alternates');
+  if (page === 'hundpensionat') {
+    assert.ok(html.includes('Fråga om plats på pensionatet'), 'Pensionat has explicit inquiry CTA');
+    assert.ok(html.includes('Hunddagis och kontakt: Malmövägen 7'), 'Shared footer labels daycare/contact address');
+  }
   assert.ok(html.includes('data-prerendered="true"'),`${page}: generated content`);
   assert.ok(!html.includes('[style*="opacity:0"]'),`${page}: preserve decorative fractional opacity`);
   assert.ok(!/name="robots"[^>]*noindex/.test(html),`${page}: indexable`);
