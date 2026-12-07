@@ -1012,7 +1012,7 @@ const AdminPage: React.FC = () => {
           });
           setIsSavingEmployee(false);
           if (result.invited) {
-            alert(`Inbjudningsmail skickat till ${employeeForm.email}. Användaren sätter sitt eget lösenord via länken.`);
+            alert('Personalkontot skapades och mejltjänsten tog emot inbjudan. Kontrollera leveransen separat.');
           }
           return;
         } catch (fetchError: any) {

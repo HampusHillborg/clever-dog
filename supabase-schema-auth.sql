@@ -6,7 +6,7 @@
 CREATE TABLE IF NOT EXISTS admin_users (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT NOT NULL UNIQUE,
-  role TEXT NOT NULL CHECK (role IN ('admin', 'employee')) DEFAULT 'employee',
+  role TEXT NOT NULL CHECK (role IN ('admin', 'employee', 'platschef')) DEFAULT 'employee',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -27,20 +27,19 @@ CREATE POLICY "Authenticated users can view all user data"
   TO authenticated
   USING (true);
 
--- Function to automatically create admin_users entry when a user signs up
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER AS $$
+-- Do not automatically grant a role when Auth creates a user.
+-- Apply the numbered staff registration migrations for the trusted server flow.
+DO $bootstrap$
 BEGIN
-  INSERT INTO public.admin_users (id, email, role)
-  VALUES (NEW.id, NEW.email, 'employee');
-  RETURN NEW;
+  IF to_regprocedure('public.handle_new_user()') IS NULL THEN
+    EXECUTE $definition$
+      CREATE FUNCTION public.handle_new_user() RETURNS trigger
+      LANGUAGE plpgsql SET search_path = pg_catalog, public AS
+      $body$ BEGIN RETURN NEW; END; $body$
+    $definition$;
+  END IF;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
--- Trigger to call the function when a new user signs up
-CREATE OR REPLACE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+$bootstrap$;
 
 -- Function to get user role
 CREATE OR REPLACE FUNCTION public.get_user_role(user_id UUID)

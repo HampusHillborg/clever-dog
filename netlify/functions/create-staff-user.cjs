@@ -1,344 +1,81 @@
 const { createClient } = require('@supabase/supabase-js');
 
-/**
- * Netlify Function to create staff users with login accounts
- * Only admin users can create new accounts
- * Uses Supabase Admin API (service role key) to create users
- */
-exports.handler = async function(event, context) {
-  // Handle CORS preflight
-  if (event.httpMethod === 'OPTIONS') {
-    return {
-      statusCode: 200,
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      },
-      body: '',
-    };
-  }
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+};
+const response = (statusCode, body) => ({ statusCode, headers, body: JSON.stringify(body) });
+const redirectTo = 'https://cleverdog.se/login/accept-invite';
 
-  // Only allow POST requests
-  if (event.httpMethod !== 'POST') {
-    return {
-      statusCode: 405,
-      body: JSON.stringify({ error: 'Method Not Allowed' }),
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Content-Type': 'application/json',
-      },
-    };
-  }
+exports.handler = async function(event) {
+  if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers, body: '' };
+  if (event.httpMethod !== 'POST') return response(405, { error: 'Metoden stöds inte.' });
+  const jwt = /^Bearer\s+(\S+)$/i.exec(event.headers?.authorization || event.headers?.Authorization || '')?.[1];
+  if (!jwt) return response(401, { error: 'Logga in igen.' });
 
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return response(503, { error: 'Kontoregistrering är inte tillgänglig.' });
+  const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   try {
-    // Get environment variables
-    // Try without VITE_ prefix first (for Netlify Functions), then with VITE_ prefix as fallback
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-    const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-
-    // Log which variables are missing (for debugging)
-    const missingVars = [];
-    if (!supabaseUrl) missingVars.push('SUPABASE_URL (or VITE_SUPABASE_URL)');
-    if (!supabaseServiceRoleKey) missingVars.push('SUPABASE_SERVICE_ROLE_KEY');
-    if (!supabaseAnonKey) missingVars.push('SUPABASE_ANON_KEY (or VITE_SUPABASE_ANON_KEY)');
-
-    if (missingVars.length > 0) {
-      console.error('Supabase environment variables not configured');
-      console.error('Missing variables:', missingVars.join(', '));
-      console.error('Available SUPABASE env vars:', Object.keys(process.env).filter(k => k.includes('SUPABASE')).join(', ') || 'NONE');
-      return {
-        statusCode: 500,
-        body: JSON.stringify({ 
-          error: 'Server configuration error',
-          details: `Missing environment variables: ${missingVars.join(', ')}. Please configure these in Netlify Dashboard → Site settings → Environment variables.`
-        }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Get Authorization header (Supabase session token)
-    const authHeader = event.headers.authorization || event.headers.Authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({ error: 'No authorization token provided' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    const sessionToken = authHeader.split(' ')[1];
-
-    const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-
-    // Verify the user's session and get their role
-    const { data: { user }, error: userError } = await supabaseClient.auth.getUser(sessionToken);
-
-    if (userError || !user) {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({ error: 'Invalid or expired session' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Check if user is admin — use service role to bypass RLS on admin_users
-    const { data: adminUser, error: adminError } = await supabaseAdmin
-      .from('admin_users')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-
-    if (adminError || !adminUser || adminUser.role !== 'admin') {
-      return {
-        statusCode: 403,
-        body: JSON.stringify({ error: 'Only admin users can create staff accounts' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Parse request body
+    const identity = await db.auth.getUser(jwt);
+    if (identity.error || !identity.data.user) return response(401, { error: 'Logga in igen.' });
     let body;
-    try {
-      body = typeof event.body === 'string' ? JSON.parse(event.body) : event.body;
-    } catch (parseError) {
-      console.error('Error parsing request body:', parseError);
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Invalid JSON in request body' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
+    try { body = typeof event.body === 'string' ? JSON.parse(event.body) : event.body; }
+    catch { return response(400, { error: 'Ogiltiga uppgifter.' }); }
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const phone = typeof body?.phone === 'string' ? body.phone.trim() : null;
+    const role = body?.role ?? 'employee';
+    const password = body?.password == null ? '' : body.password;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !name || name.length > 120 ||
+        (phone && phone.length > 40) || !['admin', 'platschef', 'employee'].includes(role) ||
+        typeof password !== 'string' || (password && password.length < 8)) {
+      return response(400, { error: 'Kontrollera namn, e-post, roll och eventuellt lösenord (minst 8 tecken).' });
     }
-
-    if (!body) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Request body is required' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
+    const reservation = await db.rpc('reserve_cleverdog_staff', {
+      p_actor: identity.data.user.id, p_email: email, p_name: name, p_phone: phone, p_role: role,
+    });
+    if (reservation.error) {
+      if (reservation.error.code === '42501') return response(403, { error: 'Bara en admin kan skapa personalkonton.' });
+      if (reservation.error.code === '23505') return response(409, { error: 'Adressen är redan registrerad. Inget konto eller någon behörighet ändrades.' });
+      return response(503, { error: 'Det gick inte att förbereda kontot.' });
     }
-
-    const { email, password, name, phone, role } = body;
-
-    // Validate required fields
-    if (!email || !name) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Email and name are required' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // If a password is supplied it must meet the minimum length.
-    // An empty password switches to invite-by-email flow.
-    if (password && password.length < 6) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Password must be at least 6 characters long' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Invalid email format' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Validate role if provided
-    const employeeRole = role || 'employee';
-    if (!['admin', 'employee', 'platschef'].includes(employeeRole)) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Role must be either "admin", "employee", or "platschef"' }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Create user — either with password (immediate access) or via invite (user sets own password)
-    const siteUrl = process.env.SITE_URL
-      || process.env.URL
-      || event.headers?.origin
-      || 'https://cleverdog.se';
-    const useInvite = !password;
-
-    let userId;
-    let authEmail;
-
-    if (useInvite) {
-      const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
-        email,
-        {
-          redirectTo: `${siteUrl}/login/accept-invite`,
-          data: { role: employeeRole, name, account_type: 'staff' },
-        },
-      );
-      if (inviteError || !inviteData?.user) {
-        console.error('Error inviting staff user:', inviteError);
-        return {
-          statusCode: 400,
-          body: JSON.stringify({ error: inviteError?.message || 'Failed to send invite' }),
-          headers: {
-            'Access-Control-Allow-Origin': '*',
-            'Content-Type': 'application/json',
-          },
-        };
+    if (!reservation.data) return response(409, { error: 'Kontot håller redan på att skapas. Vänta och kontrollera personallistan.' });
+    const ticket = reservation.data;
+    const metadata = { cleverdog_staff_ticket: ticket };
+    const invited = !password;
+    const result = invited
+      ? await db.auth.admin.inviteUserByEmail(email, { redirectTo, data: metadata })
+      : await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: metadata });
+    if (result.error || !result.data.user?.id) {
+      if (result.error?.status && result.error.status >= 400 && result.error.status < 500) {
+        await db.rpc('release_cleverdog_staff', { p_ticket: ticket });
       }
-      userId = inviteData.user.id;
-      authEmail = inviteData.user.email;
-    } else {
-      const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: { role: employeeRole, name, account_type: 'staff' },
-      });
-      if (authError || !authData?.user) {
-        console.error('Error creating user in Auth:', authError);
-        return {
-          statusCode: 400,
-          body: JSON.stringify({ error: authError?.message || 'Failed to create user account' }),
-          headers: {
-            'Access-Control-Allow-Origin': '*',
-            'Content-Type': 'application/json',
-          },
-        };
-      }
-      userId = authData.user.id;
-      authEmail = authData.user.email;
+      return response(502, { error: invited
+        ? 'Servern bekräftade inte inbjudan eller kontot. Kontrollera personallistan innan du försöker igen.'
+        : 'Servern bekräftade inte kontot. Kontrollera personallistan innan du försöker igen.' });
     }
-
-    // Wait a moment for the trigger to create admin_users entry
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    // Update admin_users role if needed (should be 'employee' by default from trigger)
-    // Note: admin_users.role controls access (admin/employee/platschef)
-    // employees.role is just metadata (employee/platschef)
-    if (employeeRole === 'admin' || employeeRole === 'platschef') {
-      const { error: updateRoleError } = await supabaseAdmin
-        .from('admin_users')
-        .update({ role: employeeRole })
-        .eq('id', userId);
-
-      if (updateRoleError) {
-        console.error('Error updating admin_users role:', updateRoleError);
-        // Continue anyway - the user was created
-      }
+    const id = result.data.user.id;
+    const [staff, employee] = await Promise.all([
+      db.from('admin_users').select('id,email,role').eq('id', id).maybeSingle(),
+      db.from('employees').select('id,email,name,role,is_active').eq('id', id).maybeSingle(),
+    ]);
+    if (staff.error || employee.error || staff.data?.id !== id || staff.data.email !== email || staff.data.role !== role ||
+        employee.data?.id !== id || employee.data.email !== email || employee.data.name !== name ||
+        employee.data.role !== role || employee.data.is_active !== true) {
+      return response(502, { error: 'Kontots roll kunde inte bekräftas. Kontrollera personallistan innan du försöker igen.' });
     }
-
-    // Create employee record in employees table (without email/role - those are in admin_users)
-    const employeeData = {
-      id: userId,
-      name,
-      phone: phone || null,
-      position: null, // Can be set later
-      hire_date: null, // Can be set later
-      notes: null,
-      is_active: true,
-    };
-
-    const { data: employeeDataResult, error: employeeError } = await supabaseAdmin
-      .from('employees')
-      .upsert(employeeData, { onConflict: 'id' })
-      .select()
-      .single();
-
-    if (employeeError) {
-      console.error('Error creating employee record:', employeeError);
-      // Try to clean up the auth user if employee creation fails
-      await supabaseAdmin.auth.admin.deleteUser(userId);
-      
-      return {
-        statusCode: 500,
-        body: JSON.stringify({ error: 'Failed to create employee record: ' + employeeError.message }),
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': 'application/json',
-        },
-      };
-    }
-
-    // Return success
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
-        success: true,
-        user: {
-          id: userId,
-          email: authEmail,
-          name,
-          phone,
-          role: employeeRole,
-        },
-        invited: useInvite,
-        message: useInvite
-          ? 'Invitation email sent — user will set their own password'
-          : 'Staff user created successfully',
-      }),
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Content-Type': 'application/json',
-      },
-    };
-
-  } catch (error) {
-    console.error('Error in create-staff-user:', error);
-    console.error('Error stack:', error.stack);
-    console.error('Event:', JSON.stringify(event, null, 2));
-    
-    return {
-      statusCode: 500,
-      body: JSON.stringify({ 
-        error: 'Internal Server Error',
-        details: error.message || 'An unexpected error occurred',
-        stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-      }),
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Content-Type': 'application/json',
-      },
-    };
+    return response(200, {
+      success: true, user: { id, email, name, phone, role }, invited,
+      provider_accepted: invited,
+    });
+  } catch {
+    // Never log an event body or Authorization header (temporary passwords and
+    // session tokens must not be written to logs).
+    return response(502, { error: 'Kontot kunde inte bekräftas. Kontrollera personallistan innan du försöker igen.' });
   }
 };
-

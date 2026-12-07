@@ -9,57 +9,6 @@ export interface AuthUser {
 }
 
 /**
- * Sign up a new user
- */
-export const signUp = async (email: string, password: string): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
-  if (!supabase) {
-    return { success: false, error: 'Supabase is not configured' };
-  }
-
-  try {
-    // Sign up with Supabase Auth
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password,
-    });
-
-    if (authError) {
-      return { success: false, error: authError.message };
-    }
-
-    if (!authData.user) {
-      return { success: false, error: 'Failed to create user' };
-    }
-
-    // Wait a bit for the trigger to create the admin_users entry
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    // Get the user role
-    const { data: userData, error: userError } = await supabase
-      .from('admin_users')
-      .select('role')
-      .eq('id', authData.user.id)
-      .single() as { data: { role: string } | null; error: any };
-
-    if (userError) {
-      console.error('Error fetching user role:', userError);
-      // Default to employee if we can't fetch the role
-    }
-
-    return {
-      success: true,
-      user: {
-        id: authData.user.id,
-        email: authData.user.email || email,
-        role: ((userData as any)?.role as UserRole) || 'employee',
-      },
-    };
-  } catch (error: any) {
-    return { success: false, error: error.message || 'Failed to sign up' };
-  }
-};
-
-/**
  * Sign in a user
  */
 export const signIn = async (email: string, password: string): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
