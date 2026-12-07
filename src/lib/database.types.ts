@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      dog_billing_payers: {
+        Row: { dog_id: string; customer_id: string }
+        Insert: { dog_id: string; customer_id: string }
+        Update: { dog_id?: string; customer_id?: string }
+        Relationships: []
+      }
       daycare_week_plan: {
         Row: { id: number; entries: Json; revision: number; updated_at: string }
         Insert: { id?: number; entries?: Json; revision?: number; updated_at?: string }

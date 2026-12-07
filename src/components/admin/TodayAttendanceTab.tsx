@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FaCheck, FaUndo, FaDog, FaCamera, FaPlus, FaClipboardCheck, FaChevronDown } from 'react-icons/fa';
 import {
-  getTodaysScheduledDogs, checkInDog, checkOutDog, undoCheckIn, undoCheckOut,
+  getTodaysScheduledDogs, getTodayManualBoarding, checkInDog, checkOutDog, undoCheckIn, undoCheckOut,
   checkOutGuest, undoCheckOutGuest, removeAttendanceEntry, checkInBulk,
   type AttendanceEntry,
 } from '../../lib/attendance';
@@ -81,6 +81,9 @@ function sortEntries(arr: AttendanceEntry[], sort: SortType): AttendanceEntry[] 
 export default function TodayAttendanceTab() {
   const [entries, setEntries] = useState<AttendanceEntry[]>([]);
   const [todayCap, setTodayCap] = useState<DayCapacity | null>(null);
+  const [rosterError, setRosterError] = useState(false);
+  const [manualError, setManualError] = useState(false);
+  const [manualStays, setManualStays] = useState<Awaited<ReturnType<typeof getTodayManualBoarding>>>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [justCheckedIn, setJustCheckedIn] = useState<string | null>(null);
@@ -96,7 +99,13 @@ export default function TodayAttendanceTab() {
     pending: false, here: false, gone: true,
   });
 
-  const refresh = async () => setEntries(await getTodaysScheduledDogs());
+  const refresh = async () => {
+    const [roster, manual] = await Promise.allSettled([getTodaysScheduledDogs(), getTodayManualBoarding()]);
+    if (roster.status === 'fulfilled') { setEntries(roster.value); setRosterError(false); }
+    else { setEntries([]); setRosterError(true); }
+    if (manual.status === 'fulfilled') { setManualStays(manual.value); setManualError(false); }
+    else { setManualStays([]); setManualError(true); }
+  };
   useEffect(() => {
     refresh().finally(() => setLoading(false));
     const today = todayLocalIso();
@@ -239,11 +248,27 @@ export default function TodayAttendanceTab() {
 
   return (
     <div className="space-y-5">
+      {rosterError && <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-red-800">
+        Dagens lista kunde inte hämtas. Det betyder inte att inga hundar kommer.{' '}
+        <button type="button" className="underline" onClick={() => void refresh()}>Försök igen</button>
+      </p>}
+      {manualError && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Den separata listan med manuella pensionatsvistelser gick inte att läsa.</p>}
+      {manualStays.length > 0 && <section aria-label="Manuella pensionatsvistelser" className="space-y-2 rounded-xl bg-white p-3 shadow sm:p-4">
+        <h3 className="font-bold">Manuella pensionatsvistelser idag</h3>
+        <p className="text-sm text-slate-600">Från pensionatsregistret. Skapar inte incheckning och räknas inte en gång till i portallistan.</p>
+        <ul className="divide-y">
+          {manualStays.map(stay => <li key={stay.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+            <span className="font-medium">{stay.dog_name}</span>
+            <span>{stay.start_date} till {stay.end_date}</span>
+          </li>)}
+        </ul>
+      </section>}
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">{todayStr}</p>
           <h2 className="text-2xl font-bold tracking-tight">
-            Idag · {entries.length} hundar
+            {rosterError ? 'Idag · listan kunde inte hämtas' : `Idag · ${entries.length} hundar`}
             {todayCap && todayCap.hard_limit != null && (
               <span className={`ml-2 text-base font-semibold ${
                 capacityLevel(todayCap) === 'full'
@@ -257,11 +282,11 @@ export default function TodayAttendanceTab() {
             )}
           </h2>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        {!rosterError && <div className="flex items-center gap-2 text-xs">
           <Pill color="yellow" label={`${pending.length} att checka in`} />
           <Pill color="green" label={`${here.length} här`} />
           <Pill color="gray" label={`${gone.length} hämtade`} />
-        </div>
+        </div>}
       </div>
 
       {/* Filter chips + sort */}
@@ -317,7 +342,7 @@ export default function TodayAttendanceTab() {
         <span className="text-sm font-medium">Lägg till hund manuellt</span>
       </button>
 
-      {entries.length === 0 && (
+      {!rosterError && entries.length === 0 && (
         <div className="bg-white rounded-2xl shadow-card p-8 text-center">
           <div className="w-14 h-14 rounded-2xl bg-orange-100 text-orange-700 mx-auto mb-3 flex items-center justify-center">
             <FaDog className="text-xl" />

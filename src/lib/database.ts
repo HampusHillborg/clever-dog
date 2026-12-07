@@ -1657,11 +1657,25 @@ export const getDogCustomers = async (dogId: string): Promise<Customer[]> => {
 
 export const setCustomerDogs = async (customerId: string, dogIds: string[]) => {
   if (!supabase) throw new Error('Supabase ej konfigurerad');
-  await supabase.from('customer_dogs').delete().eq('customer_id', customerId);
-  if (dogIds.length === 0) return;
-  const rows = dogIds.map(dog_id => ({ customer_id: customerId, dog_id }));
-  const { error } = await supabase.from('customer_dogs').insert(rows);
-  if (error) throw error;
+  const desired = new Set(dogIds);
+  const current = await supabase.from('customer_dogs').select('dog_id').eq('customer_id', customerId);
+  if (current.error) throw current.error;
+  const linked = new Set(current.data.map(link => link.dog_id));
+  const add = [...desired].filter(id => !linked.has(id));
+  const remove = [...linked].filter(id => !desired.has(id));
+  // Do not unlink/relink unchanged associations: they may have a billing payer.
+  if (add.length) {
+    const { error } = await supabase.from('customer_dogs').upsert(
+      add.map(dog_id => ({ customer_id: customerId, dog_id })),
+      { onConflict: 'customer_id,dog_id', ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
+  if (remove.length) {
+    const { error } = await supabase.from('customer_dogs').delete()
+      .eq('customer_id', customerId).in('dog_id', remove);
+    if (error) throw error;
+  }
 };
 
 export const inviteCustomer = async (customerId: string): Promise<{ ok: boolean; error?: string }> => {

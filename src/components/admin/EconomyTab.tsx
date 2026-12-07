@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
-import { computeBillingForMonth, type CustomerCost } from '../../lib/billing';
+import { computeBillingForMonth, saveBillingPayer, type CustomerCost } from '../../lib/billing';
+import type { BillingPreview } from '../../lib/billingMath';
 
 const MONTHS = [
   'Januari','Februari','Mars','April','Maj','Juni',
@@ -21,17 +22,42 @@ export default function EconomyTab() {
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
-  const [costs, setCosts] = useState<CustomerCost[]>([]);
+  const [preview, setPreview] = useState<BillingPreview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [payerError, setPayerError] = useState('');
+  const [busyPayer, setBusyPayer] = useState<string | null>(null);
+  const [reloadCounter, refresh] = useState(0);
+  const [payerDrafts, setPayerDrafts] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<CustomerCost | null>(null);
+  const costs = preview?.customers ?? [];
+  const unresolved = preview?.choices.filter(choice => !choice.assignedCustomerId).length ?? 0;
 
   useEffect(() => {
+    let current = true;
     setLoading(true);
-    computeBillingForMonth(year, month).then(c => {
-      setCosts(c);
-      setLoading(false);
+    setPreview(null);
+    setLoadError('');
+    setSelected(null);
+    setPayerDrafts({});
+    void computeBillingForMonth(year, month).then(result => {
+      if (current) { setPreview(result); setLoading(false); }
+    }).catch(() => {
+      if (current) { setLoadError('Fakturaunderlaget kunde inte hämtas. Inga ofullständiga belopp visas.'); setLoading(false); }
     });
-  }, [year, month]);
+    return () => { current = false; };
+  }, [year, month, reloadCounter]);
+
+  const assignPayer = async (dogId: string, customerId: string, expectedPayer: string | null) => {
+    if (!customerId || busyPayer) return;
+    setBusyPayer(dogId);
+    setPayerError('');
+    try {
+      await saveBillingPayer(dogId, customerId, expectedPayer);
+      refresh(value => value + 1);
+    } catch { setPayerError('Betalaren kunde inte sparas. Hämta senaste underlaget innan du försöker igen.'); }
+    finally { setBusyPayer(null); }
+  };
 
   const prevMonth = () => {
     if (month === 0) { setMonth(11); setYear(year - 1); }
@@ -54,27 +80,57 @@ export default function EconomyTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h2 className="text-lg sm:text-xl font-bold">Ekonomi · per kund</h2>
+        <h2 className="text-lg sm:text-xl font-bold">Fakturaunderlag · per kund</h2>
         <div className="flex items-center gap-2">
-          <button onClick={prevMonth} className="p-2 hover:bg-gray-100 rounded">←</button>
+          <button disabled={busyPayer !== null} onClick={prevMonth} className="p-2 hover:bg-gray-100 rounded">←</button>
           <span className="font-semibold min-w-[140px] text-center">
             {MONTHS[month]} {year}
           </span>
-          <button onClick={nextMonth} className="p-2 hover:bg-gray-100 rounded">→</button>
+          <button disabled={busyPayer !== null} onClick={nextMonth} className="p-2 hover:bg-gray-100 rounded">→</button>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-        <Stat label="Omsättning inkl moms" value={formatKr(totals.inkl)} highlight />
+      <p className="text-sm text-slate-600">Förhandsvisning med standardpriser. Pensionat räknas per natt, utan hämtdagen. Gäller hundar med portalkoppling. Manuella bokningar, Google Kalender, specialpriser och depositioner ingår inte. Inga fakturor skickas härifrån.</p>
+      {loadError && <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-red-800">
+        {loadError}{' '}<button type="button" className="underline" onClick={() => refresh(value => value + 1)}>Försök igen</button>
+      </p>}
+      {preview && <div className="bg-white rounded-2xl shadow p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+        <Stat label={unresolved || preview.unmatchedBookings ? 'Delsumma inkl moms' : 'Beräknat inkl moms'} value={formatKr(totals.inkl)} highlight />
         <Stat label="Exkl moms" value={formatKr(totals.excl)} />
         <Stat label="Varav moms (25%)" value={formatKr(totals.vat)} />
-      </div>
+      </div>}
+      {preview && preview.unmatchedBookings > 0 && <p role="status" className="rounded border border-amber-200 bg-amber-50 p-3 text-amber-900">
+        {preview.unmatchedBookings} bokningar ingår inte. Kontrollera kundkoppling eller pensionat utan övernattning manuellt.
+      </p>}
+      {preview && preview.choices.length > 0 && <section aria-label="Betalare för delade hundar" className="space-y-3 rounded-xl bg-white p-3 shadow sm:p-4">
+        <h3 className="font-bold">Betalare för delade hundar</h3>
+        <p className="text-sm text-slate-600">Välj en betalare per hund. Det ändrar inte medägarnas tillgång till portalen. Valet gäller när underlaget räknas om, även för äldre månader.</p>
+        {unresolved > 0 && <p role="status" className="rounded bg-amber-50 p-2 text-sm text-amber-900">{unresolved} hundar utan vald betalare ingår inte i summan.</p>}
+        {payerError && <p role="alert" className="text-sm text-red-800">{payerError}{' '}<button type="button" className="underline" onClick={() => { setPayerError(''); refresh(current => current + 1); }}>Hämta senaste</button></p>}
+        {preview.choices.map(choice => {
+          const value = payerDrafts[choice.dog_id] ?? choice.assignedCustomerId ?? '';
+          return <div key={choice.dog_id} className="flex flex-wrap items-end gap-2 border-t pt-2">
+            <label className="text-sm font-semibold">Betalare för {choice.dog_name}
+              <select value={value} disabled={busyPayer !== null} onChange={event => {
+                const id = event.target.value;
+                setPayerDrafts(prev => ({ ...prev, [choice.dog_id]: id }));
+              }} className="mt-1 block max-w-full rounded border p-2 text-sm">
+                <option value="">Välj betalare</option>
+                {choice.candidates.map(c => <option key={c.id} value={c.id}>{c.name} ({c.email})</option>)}
+              </select>
+            </label>
+            <button type="button" disabled={!value || value === choice.assignedCustomerId || busyPayer !== null}
+              onClick={() => void assignPayer(choice.dog_id, value, choice.assignedCustomerId)} className="rounded border px-3 py-2 text-sm disabled:opacity-50">Spara betalare</button>
+            <span className="text-sm text-slate-500">{formatKr(choice.subtotal)} i valt underlag</span>
+          </div>;
+        })}
+      </section>}
 
       {loading ? (
         <p className="text-gray-400">Beräknar…</p>
-      ) : costs.length === 0 ? (
+      ) : !preview ? null : costs.length === 0 ? (
         <p className="text-gray-500 bg-white rounded-2xl shadow p-6 text-center">
-          Inga fakturerbara kunder denna månad.
+          {unresolved ? 'Inga belopp med tilldelad betalare visas för månaden.' : 'Inga beräknade belopp i underlaget för månaden.'}
         </p>
       ) : (
         <div className="bg-white rounded-2xl shadow overflow-x-auto">

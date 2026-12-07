@@ -16,9 +16,41 @@ export type AttendanceEntry = {
 const toMonFirst = (jsDay: number) => (jsDay + 6) % 7;
 const todayIso = () => todayLocalIso();
 
+type AttendanceDog = { name: string; breed: string; owner: string; is_active: boolean | null };
+type RecurringRow = { dog_id: string; dogs: AttendanceDog | null };
+type BookingRow = RecurringRow & { booking_type: string; status: string; start_date: string; end_date: string };
+const BOOKING_PRIORITY = { scheduled: 1, single_day: 2, extra: 3, boarding: 4 } as const;
+
+export function mergeExpectedDogs(recurring: RecurringRow[], bookings: BookingRow[], date: string): Map<string, AttendanceEntry> {
+  const byDog = new Map<string, AttendanceEntry>();
+  const priorities = new Map<string, number>();
+  const daycareCancelled = new Set(bookings.filter(row =>
+    row.booking_type === 'cancelled' &&
+    (row.status === 'cancelled' || row.status === 'confirmed') &&
+    row.start_date === date && row.end_date === date
+  ).map(row => row.dog_id));
+  const add = (row: RecurringRow, source: 'recurring' | 'booking', bookingType: keyof typeof BOOKING_PRIORITY, priority: number) => {
+    if (!row.dogs || row.dogs.is_active === false || (priorities.get(row.dog_id) ?? -1) >= priority) return;
+    if (bookingType === 'scheduled' && daycareCancelled.has(row.dog_id)) return;
+    priorities.set(row.dog_id, priority);
+    byDog.set(row.dog_id, {
+      id: null, dog_id: row.dog_id, dog_name: row.dogs.name, breed: row.dogs.breed, owner: row.dogs.owner,
+      source, booking_type: bookingType, checked_in_at: null, checked_out_at: null,
+    });
+  };
+  for (const row of recurring) add(row, 'recurring', 'scheduled', 0);
+  for (const row of bookings) {
+    if (row.status !== 'confirmed' || row.start_date > date || row.end_date < date) continue;
+    const type = row.booking_type;
+    if (type !== 'scheduled' && type !== 'boarding' && type !== 'single_day' && type !== 'extra') continue;
+    add(row, 'booking', type, BOOKING_PRIORITY[type]);
+  }
+  return byDog;
+}
+
 // Returns the set of dogs that are expected today: recurring-schedule dogs
-// for today's weekday plus any confirmed bookings spanning today, minus
-// dogs that were explicitly cancelled today. Joined with existing
+// for today's weekday plus confirmed bookings spanning today. An explicit
+// same-day daycare cancellation only suppresses the regular daycare entries. Joined with existing
 // dog_attendance rows so the caller sees current check-in/out timestamps.
 export const getTodaysScheduledDogs = async (): Promise<AttendanceEntry[]> => {
   if (!supabase) return [];
@@ -33,58 +65,16 @@ export const getTodaysScheduledDogs = async (): Promise<AttendanceEntry[]> => {
       .eq('active', true),
     supabase
       .from('bookings')
-      .select('dog_id, booking_type, status, dogs(name, breed, owner, is_active)')
+      .select('dog_id, booking_type, status, start_date, end_date, dogs(name, breed, owner, is_active)')
       .lte('start_date', date)
       .gte('end_date', date),
     supabase.from('dog_attendance').select('*').eq('date', date),
   ]);
 
-  const byDog = new Map<string, AttendanceEntry>();
-
-  type RecurringRow = { dog_id: string; dogs: { name: string; breed: string; owner: string; is_active: boolean } | null };
-  for (const r of (recurringRes.data ?? []) as RecurringRow[]) {
-    if (!r.dogs || r.dogs.is_active === false) continue;
-    byDog.set(r.dog_id, {
-      id: null,
-      dog_id: r.dog_id,
-      dog_name: r.dogs.name,
-      breed: r.dogs.breed,
-      owner: r.dogs.owner,
-      source: 'recurring',
-      booking_type: 'scheduled',
-      checked_in_at: null,
-      checked_out_at: null,
-    });
+  if (recurringRes.error || bookingsRes.error || attendanceRes.error) {
+    throw new Error('Dagens lista kunde inte hämtas fullständigt.');
   }
-
-  type BookingRow = {
-    dog_id: string;
-    booking_type: string;
-    status: string;
-    dogs: { name: string; breed: string; owner: string; is_active: boolean } | null;
-  };
-  for (const b of (bookingsRes.data ?? []) as BookingRow[]) {
-    if (!b.dogs || b.dogs.is_active === false) continue;
-    // A 'cancelled' booking covering today removes the dog from the day.
-    if (b.booking_type === 'cancelled' || b.status === 'cancelled') {
-      byDog.delete(b.dog_id);
-      continue;
-    }
-    if (b.status !== 'confirmed') continue;
-    if (b.booking_type === 'boarding' || b.booking_type === 'single_day' || b.booking_type === 'extra') {
-      byDog.set(b.dog_id, {
-        id: null,
-        dog_id: b.dog_id,
-        dog_name: b.dogs.name,
-        breed: b.dogs.breed,
-        owner: b.dogs.owner,
-        source: 'booking',
-        booking_type: b.booking_type,
-        checked_in_at: null,
-        checked_out_at: null,
-      });
-    }
-  }
+  const byDog = mergeExpectedDogs(recurringRes.data ?? [], bookingsRes.data ?? [], date);
 
   type AttendanceRow = {
     id: string;
@@ -139,6 +129,17 @@ export const getTodaysScheduledDogs = async (): Promise<AttendanceEntry[]> => {
     ...Array.from(byDog.values()),
     ...guestEntries,
   ].sort((a, b) => a.dog_name.localeCompare(b.dog_name));
+};
+
+// Standalone register, not a portal booking or a check-in record.
+export const getTodayManualBoarding = async (date = todayIso()) => {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('boarding_records')
+    .select('id,dog_id,dog_name,start_date,end_date')
+    .or('is_archived.is.null,is_archived.eq.false').lte('start_date', date).gte('end_date', date)
+    .order('start_date').order('dog_name');
+  if (error || !data) throw new Error('Dagens manuella pensionatsvistelser kunde inte hämtas.');
+  return data;
 };
 
 // Manually add a known dog to today's roster (creates a checked-in row).
