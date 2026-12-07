@@ -42,7 +42,7 @@ export const servicePages = [
     heading: 'Vanliga frågor om Clever Dog',
     intro: 'Här har vi samlat praktisk information inför dagis eller pensionat. Kontakta oss om du undrar hur våra rutiner fungerar för din hund.',
     sections: [
-      { heading: 'Var finns Clever Dog?', text: 'Vår nuvarande adress är Malmövägen 7, 245 31 Staffanstorp. Vi bygger även ett nytt större hunddagis på Johan Anders väg i Staffanstorp, nära Stora Bernstorp. Följ uppdateringarna på startsidan och stäm alltid av adressen inför ett besök.' },
+      { heading: 'Var finns Clever Dog?', text: 'Vår nuvarande adress är Malmövägen 7, 245 31 Staffanstorp. Vi planerar att flytta till ett större hunddagis på Johan Anders väg i Staffanstorp, nära Stora Bernstorp. Följ uppdateringarna på startsidan och stäm alltid av adressen inför ett besök.' },
       { heading: 'Vilka öppettider har hunddagiset?', text: 'Måndag–torsdag 07.00–18.00 och fredag 07.00–17.00. Dagiset är stängt på röda dagar. Pensionatets incheckningstider är 10.00–12.00 och 15.00–17.00; andra tider medför ett tillägg.' },
       { heading: 'Hur fungerar inskolningen?', text: 'Alla nya hundar på abonnemang har en veckas inskolning. Hunden börjar i en liten grupp med 2–4 hundar och får lära känna samma grupp och personal. Kostnaden är 800 kr per hund.' },
       { heading: 'Hur gammal ska hunden vara?', text: 'Hunden ska vara minst fyra månader gammal, vaccinerad och försäkrad. Vi har ett begränsat antal platser för hundar som är över 55 cm i mankhöjd. Kontakta oss för att diskutera din hunds förutsättningar.' },
