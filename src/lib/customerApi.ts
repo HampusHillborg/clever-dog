@@ -445,14 +445,14 @@ export const markNotificationsRead = async (ids?: string[]): Promise<void> => {
   if (error) console.error('markNotificationsRead', error);
 };
 
-export const getStaffWorkingToday = async (location = 'staffanstorp'): Promise<string[]> => {
+export const getStaffWorkingToday = async (): Promise<string[]> => {
   if (!supabase) return [];
   const { data, error } = await (supabase.rpc as unknown as (
     fn: string,
     args: Record<string, unknown>,
   ) => Promise<{ data: Array<{ name: string }> | null; error: unknown }>)(
     'staff_working_today',
-    { loc: location },
+    { loc: 'staffanstorp' } // Compatibility with the existing database function.,
   );
   if (error) {
     console.error('getStaffWorkingToday', error);

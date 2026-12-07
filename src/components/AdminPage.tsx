@@ -46,6 +46,7 @@ import {
   type Customer,
 } from '../lib/database';
 import { PRICES, VAT_RATE } from '../lib/prices';
+import { CURRENT_VISIT_ADDRESS } from '../lib/facility';
 import { signIn, signOut, getCurrentUser, onAuthStateChange, setPassword as setUserPassword, type AuthUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import CustomersTab from './admin/CustomersTab';
@@ -148,11 +149,9 @@ interface StatisticsFilter {
 
 interface DogStatistics {
   totalDogs: number;
-  staffanstorpDogs: number;
   totalIncome: number;
   totalIncomeWithVAT: number;
   totalIncomeWithoutVAT: number;
-  staffanstorpIncome: number;
   incomeByType: {
     fulltime: number;
     parttime3: number;
@@ -257,9 +256,9 @@ const AdminPage: React.FC = () => {
   const activePlanningDate = useRef(currentPlanningDate);
   useEffect(() => { activePlanningDate.current = currentPlanningDate; }, [currentPlanningDate]);
   const planningReady = loadedPlanningDate === currentPlanningDate && !planningLoadError;
-  // Search state for dog categories in planning view (location_category)
+  // Search state for dog categories in planning
   const [planningSearch, setPlanningSearch] = useState<Record<string, string>>({});
-  // Collapsed state for dog categories in planning view (location_category)
+  // Collapsed dog categories in planning
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   // Search state for dog selection in boarding form
   const [boardingDogSearch, setBoardingDogSearch] = useState<string>('');
@@ -1661,7 +1660,7 @@ const AdminPage: React.FC = () => {
 
     const start = new Date(startDate);
     const end = new Date(endDate);
-    const prices = PRICES['staffanstorp'];
+    const prices = PRICES;
 
     let regularDays = 0;
     let redDays = 0;
@@ -1851,7 +1850,7 @@ const AdminPage: React.FC = () => {
   // Helper function to calculate income for a specific dog type
   const calculateDogIncomeForType = (type: string | undefined): number => {
     if (!type) return 0;
-    const prices = PRICES['staffanstorp'];
+    const prices = PRICES;
     switch (type) {
       case 'fulltime':
         return prices.fulltime;
@@ -1865,7 +1864,7 @@ const AdminPage: React.FC = () => {
   };
 
   const calculateBoardingIncome = (filter: StatisticsFilter): number => {
-    const prices = PRICES['staffanstorp'];
+    const prices = PRICES;
     let filteredRecords = boardingRecords;
 
     if (filter.period === 'year' && filter.year) {
@@ -1934,7 +1933,7 @@ const AdminPage: React.FC = () => {
     });
 
     // Multiply by price - each planned day counts as one singleDay service
-    return totalSingleDayDays * PRICES['staffanstorp'].singleDay;
+    return totalSingleDayDays * PRICES.singleDay;
   };
 
   // Calculate boarding income with proper day count
@@ -1942,7 +1941,7 @@ const AdminPage: React.FC = () => {
   const calculateBoardingIncomeDetailed = (filter: StatisticsFilter): number => {
     if (!statisticsFilter.includeBoarding) return 0;
 
-    const prices = PRICES['staffanstorp'];
+    const prices = PRICES;
 
     // Don't exclude archived records for statistics — they still count for past periods
     let filteredRecords = boardingRecords;
@@ -2028,26 +2027,9 @@ const AdminPage: React.FC = () => {
 
     const filteredDogs = validDogs;
 
-    const staffanstorpDogs = validDogs.filter(dog => !!dog);
-
-    // Calculate daycare income (monthly subscriptions)
-    const staffanstorpDaycareIncome = staffanstorpDogs.reduce((sum, dog) => {
-      const income = calculateDogIncome(dog);
-      return sum + income;
-    }, 0);
-
-    // Calculate boarding income
-    const boardingStaffanstorpIncome = calculateBoardingIncomeDetailed(statisticsFilter);
-
-    // Calculate single day income from planning history
-    const singleDayStaffanstorpIncome = calculateSingleDayIncome(statisticsFilter, validDogs);
-
-    // Total income calculations
-    // IMPORTANT: PRICES are INCLUSIVE of VAT (as shown on the website)
-    // So we need to calculate backwards: prices are with VAT, we need to extract VAT
-    const totalDaycareIncome = staffanstorpDaycareIncome;
-    const totalBoardingIncome = boardingStaffanstorpIncome;
-    const totalSingleDayIncome = singleDayStaffanstorpIncome;
+    const totalDaycareIncome = filteredDogs.reduce((sum, dog) => sum + calculateDogIncome(dog), 0);
+    const totalBoardingIncome = calculateBoardingIncomeDetailed(statisticsFilter);
+    const totalSingleDayIncome = calculateSingleDayIncome(statisticsFilter, filteredDogs);
 
     // Prices from PRICES are inclusive of VAT, so this is the total with VAT
     const totalIncomeWithVAT = totalDaycareIncome + totalBoardingIncome + totalSingleDayIncome;
@@ -2078,11 +2060,9 @@ const AdminPage: React.FC = () => {
 
     return {
       totalDogs: filteredDogs.length,
-      staffanstorpDogs: staffanstorpDogs.length,
       totalIncome: totalIncomeWithoutVAT,
       totalIncomeWithVAT: totalIncomeWithVAT,
       totalIncomeWithoutVAT: totalIncomeWithoutVAT,
-      staffanstorpIncome: staffanstorpDaycareIncome + boardingStaffanstorpIncome + singleDayStaffanstorpIncome,
       incomeByType,
       incomeByCategory
     };
@@ -2237,7 +2217,7 @@ const AdminPage: React.FC = () => {
             <span class="party-label">Hunddagis</span>
             <span class="fl"><strong>Företag:</strong> CleverDog</span>
             <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
-            <span class="fl"><strong>Adress:</strong> Malmövägen 7 / Johan Anders väg 61, Staffanstorp</span>
+            <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
             <span class="fl"><strong>E-post:</strong> info@cleverdog.se</span>
           </div>
           <div class="party">
@@ -2477,7 +2457,7 @@ const AdminPage: React.FC = () => {
             <span class="party-label">Hunddagis</span>
             <span class="fl"><strong>Företag:</strong> CleverDog</span>
             <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
-            <span class="fl"><strong>Adress:</strong> Malmövägen 7 / Johan Anders väg 61, Staffanstorp</span>
+            <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
             <span class="fl"><strong>E-post:</strong> info@cleverdog.se</span>
           </div>
           <div class="party">
@@ -2718,7 +2698,7 @@ const AdminPage: React.FC = () => {
           <span class="party-label">Hunddagis</span>
           <span class="fl"><strong>Företag:</strong> CleverDog, företrätt av Alicja Wekwert</span>
           <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
-          <span class="fl"><strong>Adress:</strong> Malmövägen 7 / Johan Anders väg 61, Staffanstorp</span>
+          <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
           <span class="fl"><strong>E-post:</strong> info@cleverdog.se</span>
         </div>
 
@@ -3110,7 +3090,7 @@ const AdminPage: React.FC = () => {
         { label: 'Meddelanden', detail: 'Samtal med kunder', view: 'admin-messages', count: badges.unreadMessages || undefined, countLabel: 'olästa' },
         { label: 'Möten', detail: 'Kundmöten och besök', view: 'meetings' },
       ] },
-      { title: 'Planering · Staffanstorp', items: [
+      { title: 'Planering', items: [
         ...(manager ? [{ label: 'Veckoschema', detail: 'Dagis: heltid, deltid och dagstotaler', view: 'staffanstorp-hub', subTab: 'daycare-week' } as const] : []),
         { label: 'Boxplanering', detail: 'Fördela hundar i boxar', view: 'staffanstorp-hub', subTab: 'planning' },
         { label: 'Intern kalender', detail: 'Veckovy och planeringshistorik', view: 'staffanstorp-hub', subTab: 'calendar' },
@@ -3241,19 +3221,17 @@ const AdminPage: React.FC = () => {
     );
   };
 
-  // Helper function to get search key
-  const getSearchKey = (location: string, category: string) => `${location}_${category}`;
 
   // Helper function to get search value
-  const getSearchValue = (location: string, category: string) => {
-    return planningSearch[getSearchKey(location, category)] || '';
+  const getSearchValue = (category: string) => {
+    return planningSearch[category] || '';
   };
 
   // Helper function to set search value
-  const setSearchValue = (location: string, category: string, value: string) => {
+  const setSearchValue = (category: string, value: string) => {
     setPlanningSearch(prev => ({
       ...prev,
-      [getSearchKey(location, category)]: value
+      [category]: value
     }));
   };
 
@@ -3267,7 +3245,7 @@ const AdminPage: React.FC = () => {
     borderColor: string,
     badgeColor: string
   ) => {
-    const searchQuery = getSearchValue(searchKey.split('_')[0], searchKey.split('_')[1]);
+    const searchQuery = getSearchValue(searchKey);
     const filteredDogs = filterBySearch(dogs, searchQuery);
     const isCollapsed = collapsedCategories[searchKey] ?? false;
 
@@ -3313,8 +3291,8 @@ const AdminPage: React.FC = () => {
               <input
                 type="text"
                 placeholder={`Sök ${title.toLowerCase()}...`}
-                value={getSearchValue(searchKey.split('_')[0], searchKey.split('_')[1])}
-                onChange={(e) => setSearchValue(searchKey.split('_')[0], searchKey.split('_')[1], e.target.value)}
+                value={getSearchValue(searchKey)}
+                onChange={(e) => setSearchValue(searchKey, e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
               />
@@ -3412,7 +3390,6 @@ const AdminPage: React.FC = () => {
     const boardingDogs = getBoardingDogs();
     const availableDogs = getAvailableDogs();
     const categorizedDogs = categorizeDogs(availableDogs);
-    const searchKeyPrefix = 'staffanstorp';
 
     // Count planned dogs
     const plannedDogsCount = new Set(planning.flatMap(cage => cage.dogs ?? [])).size;
@@ -3541,7 +3518,7 @@ const AdminPage: React.FC = () => {
             {renderDogCategory(
               'Heltid',
               categorizedDogs.fulltime,
-              `${searchKeyPrefix}_fulltime`,
+              'fulltime',
               '🕐',
               'from-blue-50 to-blue-100',
               'border-blue-300',
@@ -3552,7 +3529,7 @@ const AdminPage: React.FC = () => {
             {renderDogCategory(
               'Deltid 3 dagar',
               categorizedDogs.parttime3,
-              `${searchKeyPrefix}_parttime3`,
+              'parttime3',
               '📅',
               'from-yellow-50 to-yellow-100',
               'border-yellow-300',
@@ -3563,7 +3540,7 @@ const AdminPage: React.FC = () => {
             {renderDogCategory(
               'Deltid 2 dagar',
               categorizedDogs.parttime2,
-              `${searchKeyPrefix}_parttime2`,
+              'parttime2',
               '📆',
               'from-purple-50 to-purple-100',
               'border-purple-300',
@@ -3574,7 +3551,7 @@ const AdminPage: React.FC = () => {
             {renderDogCategory(
               'Enstaka dag',
               categorizedDogs.singleDay,
-              `${searchKeyPrefix}_singleDay`,
+              'singleDay',
               '📝',
               'from-green-50 to-green-100',
               'border-green-300',
@@ -3604,7 +3581,7 @@ const AdminPage: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="bg-orange-500 text-white text-sm font-semibold px-3 py-1 rounded-full">
-                        {filterBySearch(boardingDogs, getSearchValue('staffanstorp', 'boarding')).length}
+                        {filterBySearch(boardingDogs, getSearchValue('boarding')).length}
                       </span>
                       <svg
                         className={`w-5 h-5 text-gray-600 transition-transform ${isCollapsed ? '' : 'transform rotate-180'}`}
@@ -3624,8 +3601,8 @@ const AdminPage: React.FC = () => {
                         <input
                           type="text"
                           placeholder="Sök hundpensionat..."
-                          value={getSearchValue('staffanstorp', 'boarding')}
-                          onChange={(e) => setSearchValue('staffanstorp', 'boarding', e.target.value)}
+                          value={getSearchValue('boarding')}
+                          onChange={(e) => setSearchValue('boarding', e.target.value)}
                           onClick={(e) => e.stopPropagation()}
                           className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
                         />
@@ -3633,7 +3610,7 @@ const AdminPage: React.FC = () => {
 
                       {/* Dogs list */}
                       <div className="space-y-2">
-                        {filterBySearch(boardingDogs, getSearchValue('staffanstorp', 'boarding')).map(dog => {
+                        {filterBySearch(boardingDogs, getSearchValue('boarding')).map(dog => {
                           const boardingRecord = boardingRecords.find(r => r.dogId === dog.id);
                           return (
                             <div
@@ -3669,7 +3646,7 @@ const AdminPage: React.FC = () => {
                             </div>
                           );
                         })}
-                        {filterBySearch(boardingDogs, getSearchValue('staffanstorp', 'boarding')).length === 0 && boardingDogs.length > 0 && (
+                        {filterBySearch(boardingDogs, getSearchValue('boarding')).length === 0 && boardingDogs.length > 0 && (
                           <div className="text-center py-4 text-gray-400 text-sm">
                             <p>Inga hundar matchar sökningen</p>
                           </div>
@@ -3797,7 +3774,7 @@ const AdminPage: React.FC = () => {
   const renderPlanningStaffanstorp = () => (
     <div className="space-y-3 sm:space-y-6">
       <div className="bg-white rounded-lg shadow-lg p-3 sm:p-6">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Planering Staffanstorp</h2>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Boxplanering</h2>
         <div role="status" className="mb-3 text-sm text-gray-700">
           {planningLoadError ? <>
             {planningLoadError}{' '}
@@ -3836,7 +3813,7 @@ const AdminPage: React.FC = () => {
       <div className="space-y-3 sm:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
           <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-            Hundpensionat Staffanstorp ({filteredRecords.length})
+            Hundpensionat ({filteredRecords.length})
           </h2>
           <button
             onClick={() => openBoardingModal()}
@@ -4108,7 +4085,7 @@ const AdminPage: React.FC = () => {
       <div className="space-y-3 sm:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
           <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-            Kalender Staffanstorp
+            Intern kalender
           </h2>
           <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto">
             <button
@@ -4451,16 +4428,6 @@ const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Staffanstorp Dogs */}
-          <div className="bg-white rounded-lg shadow-md p-4 sm:p-6 border-l-4 border-orange-500">
-            <div className="flex items-center">
-              <FaDog className="text-orange-500 text-xl sm:text-2xl mr-2 sm:mr-3" />
-              <div>
-                <p className="text-xs sm:text-sm font-medium text-gray-600">Staffanstorp hundar</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.staffanstorpDogs}</p>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Expected Income */}
@@ -4497,15 +4464,6 @@ const AdminPage: React.FC = () => {
               <div className="text-xs text-gray-500 mt-2">
                 Utan moms: {Math.round(stats.totalIncomeWithoutVAT).toLocaleString()} SEK
               </div>
-            </div>
-          </div>
-
-          {/* Income by Location */}
-          <div className="mb-4 sm:mb-6">
-            <div className="text-center p-3 sm:p-4 bg-orange-50 rounded-lg border border-orange-200">
-              <p className="text-xs sm:text-sm text-gray-600 mb-1">Staffanstorp</p>
-              <p className="text-xl sm:text-2xl font-bold text-orange-700">{Math.round(stats.staffanstorpIncome).toLocaleString()} SEK</p>
-              <p className="text-xs text-gray-500 mt-1">Exkl. moms</p>
             </div>
           </div>
 
@@ -4592,27 +4550,27 @@ const AdminPage: React.FC = () => {
         <div className="bg-white rounded-lg shadow-md p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Prisinformation</h3>
           <div>
-            <h4 className="font-semibold text-gray-800 mb-3">Staffanstorp priser</h4>
+            <h4 className="font-semibold text-gray-800 mb-3">Priser</h4>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span>Heltid:</span>
-                <span className="font-semibold">{PRICES.staffanstorp.fulltime} SEK/månad</span>
+                <span className="font-semibold">{PRICES.fulltime} SEK/månad</span>
               </div>
               <div className="flex justify-between">
                 <span>Deltid (3 dagar):</span>
-                <span className="font-semibold">{PRICES.staffanstorp.parttime3} SEK/månad</span>
+                <span className="font-semibold">{PRICES.parttime3} SEK/månad</span>
               </div>
               <div className="flex justify-between">
                 <span>Deltid (2 dagar):</span>
-                <span className="font-semibold">{PRICES.staffanstorp.parttime2} SEK/månad</span>
+                <span className="font-semibold">{PRICES.parttime2} SEK/månad</span>
               </div>
               <div className="flex justify-between">
                 <span>Enstaka dag:</span>
-                <span className="font-semibold">{PRICES.staffanstorp.singleDay} SEK</span>
+                <span className="font-semibold">{PRICES.singleDay} SEK</span>
               </div>
               <div className="flex justify-between">
                 <span>Hundpensionat:</span>
-                <span className="font-semibold">{PRICES.staffanstorp.boarding} SEK/dygn</span>
+                <span className="font-semibold">{PRICES.boarding} SEK/dygn</span>
               </div>
             </div>
           </div>
@@ -4772,11 +4730,6 @@ const AdminPage: React.FC = () => {
                   <div>
                     <div className={`px-3 py-1 rounded-full text-sm font-semibold bg-gray-100 text-gray-800 inline-block`}>
                       {dog.name}
-                    </div>
-                    <div className="flex gap-1 mt-1">
-                      <span className="text-xs px-2 py-1 rounded bg-green-100 text-green-800">
-                        Staffanstorp
-                      </span>
                     </div>
                   </div>
                   {(userRole === 'admin' || userRole === 'platschef') && (
@@ -4988,7 +4941,6 @@ const AdminPage: React.FC = () => {
         <div className="bg-white rounded-lg shadow-lg p-3 sm:p-6">
           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Box-inställningar</h2>
 
-          {/* Location: always Staffanstorp */}
 
           {/* Cages Section */}
           <div className="mb-6 sm:mb-8">
@@ -5514,9 +5466,6 @@ const AdminPage: React.FC = () => {
                 {application.dog_name}
               </h3>
               {getStatusBadge(application.status)}
-              <span className="text-xs sm:text-sm text-gray-500 whitespace-nowrap">
-                Staffanstorp
-              </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs sm:text-sm text-gray-600">
               <div><span className="font-medium">Ägare:</span> {application.owner_name}</div>
@@ -5771,9 +5720,6 @@ const AdminPage: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                     <div>
                       <span className="font-medium">Tjänsttyp:</span> {selectedApplication.service_type}
-                    </div>
-                    <div>
-                      <span className="font-medium">Plats:</span> Staffanstorp
                     </div>
                     {selectedApplication.days_per_week && (
                       <div>
@@ -6374,10 +6320,7 @@ const AdminPage: React.FC = () => {
                         <div className="font-medium">
                           {schedule.start_time} - {schedule.end_time}
                         </div>
-                        <div className="text-sm text-gray-600">
-                          Staffanstorp
-                          {schedule.notes && ` | ${schedule.notes}`}
-                        </div>
+                        {schedule.notes && <div className="text-sm text-gray-600">{schedule.notes}</div>}
                       </div>
                     ))}
                   </div>
@@ -6661,9 +6604,6 @@ const AdminPage: React.FC = () => {
                     <div className="flex-1 min-w-0 w-full sm:w-auto">
                       <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-1">
                         <h4 className="font-semibold text-sm sm:text-base text-gray-900 truncate">{meeting.name}</h4>
-                        <span className="text-xs sm:text-sm text-gray-500 whitespace-nowrap">
-                          Staffanstorp
-                        </span>
                       </div>
                       <div className="text-xs sm:text-sm text-gray-600 space-y-0.5 sm:space-y-1">
                         {meeting.dogName && (
@@ -6722,9 +6662,6 @@ const AdminPage: React.FC = () => {
                     <div className="flex-1 min-w-0 w-full sm:w-auto">
                       <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-1">
                         <h4 className="font-semibold text-sm sm:text-base text-gray-700 truncate">{meeting.name}</h4>
-                        <span className="text-xs sm:text-sm text-gray-500 whitespace-nowrap">
-                          Staffanstorp
-                        </span>
                       </div>
                       <div className="text-xs sm:text-sm text-gray-600 space-y-0.5 sm:space-y-1">
                         {meeting.dogName && (
@@ -7332,7 +7269,7 @@ const AdminPage: React.FC = () => {
     'staff-schedules': 'Personalschema', 'staff-absences': 'Frånvaro', 'staff-hours': 'Arbetade timmar',
     'my-schedule': 'Mitt schema', 'my-absences': 'Min frånvaro', customers: 'Kunder', 'booking-requests': 'Bokningsförfrågningar',
     'admin-messages': 'Meddelanden', 'customer-stats': 'Kundstatistik', today: 'Idag · incheckning', economy: 'Ekonomi',
-    'staffanstorp-hub': 'Planering · Staffanstorp', closures: 'Stängda dagar', capacity: 'Kapacitet',
+    'staffanstorp-hub': 'Planering', closures: 'Stängda dagar', capacity: 'Kapacitet',
   };
   const shortcuts: { label: string; view: AdminView; subTab?: StaffanstorpSubTab; count?: number }[] = [
     { label: 'Översikt', view: 'dashboard' },
@@ -7364,7 +7301,6 @@ const AdminPage: React.FC = () => {
                       <span key={meeting.id}>
                         {formatTime(meeting.time)} - {meeting.name}
                         {meeting.dogName && ` (${meeting.dogName})`}
-                        {' - Staffanstorp'}
                         {idx < todaysMeetings.length - 1 ? ' • ' : ''}
                       </span>
                     ))}
@@ -7525,7 +7461,7 @@ const AdminPage: React.FC = () => {
                     boardingForm.startDate,
                     boardingForm.endDate
                   );
-                  const prices = PRICES['staffanstorp'];
+                  const prices = PRICES;
 
                   return (
                     <div className="space-y-1 text-xs sm:text-sm">

@@ -85,33 +85,19 @@
 </head>
 <body>
   <div class="header">
-    <h1>{{#if location}}Tack för din intresseanmälan - {{location}}{{else}}Thank You for Contacting Clever Dog{{/if}}</h1>
+    <h1>Tack för din förfrågan</h1>
   </div>
  
   <div class="content">
-    <p class="greeting">Dear {{to_name}},</p>
+    <p class="greeting">Hej {{to_name}},</p>
    
-    <p>{{#if location}}Tack så mycket för att du har anmält intresse för vårt nya hunddagis i {{location}}!{{else}}Thank you for your request with Clever Dog. We have received your inquiry and will review it shortly.{{/if}}</p>
+    <p>Vi har fått din förfrågan och återkommer. Det här mejlet är inte en bokningsbekräftelse.</p>
    
-    <p>{{#if location}}Vi kommer att kontakta dig inom 2-3 arbetsdagar för att diskutera dina behov och svara på eventuella frågor du kan ha.{{else}}We typically respond within 24-48 hours. If you have any urgent matters, please feel free to contact us directly at <a href="mailto:info@cleverdog.se">info@cleverdog.se</a>.{{/if}}</p>
+    <p>Vid frågor kan du mejla <a href="mailto:info@cleverdog.se">info@cleverdog.se</a>.</p>
    
     <div class="info-box">
-      <h2>{{#if location}}Din intresseanmälan{{else}}Your Request Details{{/if}}</h2>
+      <h2>Din förfrågan</h2>
       <table>
-        {{#if location}}
-        <tr>
-          <td class="label">Plats:</td>
-          <td>{{location}}</td>
-        </tr>
-        <tr>
-          <td class="label">Hundens namn:</td>
-          <td>{{dog_name}}</td>
-        </tr>
-        <tr>
-          <td class="label">Datum:</td>
-          <td>{{request_date}}</td>
-        </tr>
-        {{else}}
         <tr>
           <td class="label">Inquiry Type:</td>
           <td>{{inquiry_type}}</td>
@@ -138,14 +124,13 @@
           <td>{{end_date}}</td>
         </tr>
         {{/end_date}}
-        {{/if}}
       </table>
     </div>
    
     <div class="signature">
-      <p>{{#if location}}Med vänliga hälsningar,{{else}}Best regards,{{/if}}<br>
+      <p>Med vänliga hälsningar,<br>
       <strong>Clever Dog Team</strong><br>
-      {{#if location}}{{location}} Hunddagis{{else}}Staffanstorp Hunddagis{{/if}}</p>
+      Hunddagiset</p>
     </div>
    
     <div class="social">
@@ -156,7 +141,7 @@
    
     <div class="footer">
       <p>© 2025 Clever Dog. All rights reserved.<br>
-      {{#if location}}{{location}}{{else}}Malmövägen 7, Staffanstorp{{/if}}</p>
+      Malmövägen 7, Staffanstorp</p>
     </div>
   </div>
 </body>

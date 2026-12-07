@@ -11,7 +11,7 @@
     },
     "welcome": "Witamy w Clever Dog",
     "heroTitle": "Przedszkole dla psów w Staffanstorp blisko Malmö i Lund",
-    "heroDescription": "Przedszkole dla psów w Staffanstorp, koncentrujące się na bezpieczeństwie, radości i rozwoju",
+    "heroDescription": "Przedszkole i hotel dla psów w Staffanstorp, niedaleko Malmö i Lund. Profesjonalna opieka z naciskiem na bezpieczeństwo, radość i rozwój.",
     "cta": "Dowiedz się więcej",
     "bookCta": "Zarezerwuj miejsce",
     "moveBanner": {
@@ -21,7 +21,6 @@
       "instagram": "Śledź budowę na Instagramie",
       "close": "Zamknij informację o przeprowadzce"
     },
-    "malmoCta": "Nowe Przedszkole dla Psów w Malmö Videdal - Zarejestruj Zainteresowanie",
     "infoSection": {
       "title": "Informacja",
       "content": "Obecnie renowuję przedszkole dla psów, aby stworzyć jeszcze bezpieczniejsze i bardziej przytulne środowisko dla wszystkich psów. Między innymi, w środku będą prywatne boksy dla kążdego psiaka oraz wolna przestrzeń do zabawy, a w ogrodzie będzie ogrodzony plac zabaw, w którym psy będą mogły również się bawić. Szanuję osobowość każdego psa i pozwalam im nawiązać kontakt we własnym tempie. Zdjęcia wkrótce!"
@@ -51,9 +50,6 @@
         "role": "Trenerka psów",
         "bio": "Nazywam się Nicole i mam wieloletnie doświadczenie w pracy z psami. Zależy mi na każdym podopiecznym i staram się zaspokajać jego codzienne potrzeby, aby czuł się jak najlepiej. Jestem wykwalifikowaną opiekunką psów oraz instruktorką agility, a sama startuję w zawodach agility z moją Australian Shepherd, Krigą."
       },
-      "bioMalmo": "Jesteśmy zespołem wykwalifikowanych pracowników z wielkimi sercami dla naszych czworonożnych przyjaciół. Prowadzimy Clever Dog w Malmö Videdal, gdzie bezpieczeństwo i radość są najważniejsze dla każdego psa.",
-      "bio2Malmo": "Razem tworzymy spokojne i pełne miłości środowisko dla rozwoju psów. Nasza nowa, większa lokalizacja w Malmö skupia się na usługach hotelowych i treningu towarzyskim z wieloma wykwalifikowanymi pracownikami.",
-      "bio3Malmo": "Z naszą centralną lokalizacją w Malmö oferujemy właścicielom psów w obszarze Malmö wygodną i dostępną opiekę nad psami najwyższej jakości w naszym nowoczesnym, przestronnym obiekcie.",
       "aboutUs": "O Nas",
       "address": "Adres",
       "email": "Email",
@@ -120,7 +116,7 @@
       "nailClippingDesc": "Tylko obcinanie pazurów",
       "groomingAndBath": "Obcinanie pazurów i kąpiel",
       "groomingUnder8kg": "Poniżej 8kg",
-      "groomingUnder20kg": "Poniżej 20kg", 
+      "groomingUnder20kg": "Poniżej 20kg",
       "groomingUnder40kg": "Poniżej 40kg",
       "groomingOver40kg": "Powyżej 40kg",
       "under8kg": "Poniżej 8kg",
@@ -357,7 +353,7 @@
         "inquiryOptions": {
           "daycare": "Przedszkole dla psów (miesięcznie)",
           "partTime": "Przedszkole dla psów (niepełny wymiar)",
-          "singleDay": "Wizyta jednodniowa", 
+          "singleDay": "Wizyta jednodniowa",
           "boarding": "Hotel dla psów",
           "socialWalk": "Spacer Socjalizacyjny",
           "question": "Ogólne pytanie",
@@ -397,27 +393,6 @@
         "successMessage": "Dziękujemy za Twoją prośbę o rezerwację! Przejrzymy ją i skontaktujemy się z Tobą wkrótce.",
         "errorMessage": "Wystąpił błąd podczas wysyłania Twojej prośby o rezerwację. Prosimy spróbować ponownie później."
       },
-      "malmo": {
-        "title": "Rejestracja Zainteresowania - Malmö Videdal",
-        "subtitle": "Nowe Przedszkole dla Psów w Malmö Videdal",
-        "description": "Planujemy otwarcie nowego przedszkola dla psów w Malmö Videdal! Zarejestruj swoje zainteresowanie, a skontaktujemy się z Tobą, gdy będziemy mieli więcej informacji do udostępnienia.",
-        "successTitle": "Dziękujemy za Twoje zainteresowanie!",
-        "successMessage": "Otrzymaliśmy Twoją rejestrację zainteresowania naszym nowym przedszkolem dla psów w Malmö Videdal. Skontaktujemy się z Tobą, gdy będziemy mieli więcej informacji do udostępnienia.",
-        "ownerInfo": "Informacje o Właścicielu",
-        "dogInfo": "Informacje o Psie",
-        "dogBehaviorHealth": "Zachowanie i Zdrowie Psa",
-        "socialization": "Socjalizacja z innymi psami",
-        "socializationPlaceholder": "Jak Twój pies radzi sobie z innymi psami? Czy był wcześniej w przedszkolu?",
-        "problemBehaviors": "Problematyczne zachowania lub specjalne potrzeby",
-        "problemBehaviorsPlaceholder": "Czy są jakieś zachowania, o których powinniśmy wiedzieć? Np. boi się pewnych dźwięków, potrzebuje dodatkowej cierpliwości...",
-        "allergies": "Alergie lub problemy zdrowotne",
-        "allergiesPlaceholder": "Czy Twój pies ma jakieś alergie, leki lub problemy zdrowotne, o których powinniśmy wiedzieć?",
-        "additionalInfoPlaceholder": "Prosimy opowiedzieć nam o swoim psie, potrzebach lub pytaniach...",
-        "addressPlaceholder": "Twój adres w Malmö Videdal",
-        "submit": "Zarejestruj Zainteresowanie Malmö Videdal",
-        "submitting": "Wysyłanie...",
-        "close": "Zamknij"
-      },
       "testimonial": "Wspaniała usługa spacerów z psem! Mój pies uwielbia swoje spacery i zawsze wraca do domu szczęśliwy i zmęczony.",
       "testimonialAuthor": "Sarah M."
     },
@@ -433,59 +408,13 @@
       "viewAllReviews": "Zobacz wszystkie recenzje w Google",
       "reviewsCount": "{{count}} recenzji"
     },
-    "locationSelector": {
-      "tagline": "Profesjonalna opieka nad psami w Skåne",
-      "hero": {
-        "title": "Witamy w Clever Dog",
-        "subtitle": "Wybierz najbliższą lokalizację dla profesjonalnej opieki nad psami koncentrującej się na bezpieczeństwie, radości i rozwoju",
-        "locations": "Dwie lokalizacje do wyboru"
-      },
-      "staffanstorp": {
-        "subtitle": "Istniejące przedszkole i pensjonat dla psów",
-        "description": "Nasza główna siedziba w Staffanstorp oferuje kompleksową opiekę nad psami, w tym przedszkole dzienne, pensjonat i spacery towarzyskie. Dzięki strategicznemu położeniu zaledwie 10 minut od Lund i 15 minut od Malmö.",
-        "services": {
-          "daycare": "Przedszkole dzienne dla psów",
-          "boarding": "Pensjonat dla psów", 
-          "grooming": "Obcinanie Pazurów & Kąpiel"
-        },
-        "status": "Otwarte teraz"
-      },
-      "malmo": {
-        "subtitle": "Nowoczesne przedszkole dla psów w Malmö",
-        "description": "Nasze nowe przedszkole dla psów w Malmö oferuje nowoczesną opiekę nad psami skupioną na usługach przedszkolnych i treningu towarzyskim. Doskonale położone w Videdal dla właścicieli psów w obszarze Malmö.",
-        "services": {
-          "daycare": "Przedszkole dzienne dla psów",
-          "grooming": "Strzyżenie & Kąpiel",
-          "training": "Trening psów"
-        },
-        "status": "Otwarte teraz"
-      },
-      "services": "Nasze usługi",
-      "buttons": {
-        "visit": "Odwiedź tę lokalizację",
-        "interest": "Zarejestruj zainteresowanie"
-      },
-      "about": {
-        "title": "O Clever Dog",
-        "description": "Clever Dog zostało założone z pasją do zapewnienia psom najlepszej możliwej opieki. Wierzymy w tworzenie bezpiecznego, kochającego środowiska, gdzie każdy pies może się rozwijać i być sobą.",
-        "features": {
-          "locations": {
-            "title": "Dwie wygodne lokalizacje",
-            "description": "Strategicznie umieszczone, aby obsługiwać całą południowo-zachodnią Skåne"
-          },
-          "experience": {
-            "title": "Profesjonalna ekspertyza", 
-            "description": "Certyfikowany behawiorzysta psów z głębokim zrozumieniem psów"
-          },
-          "support": {
-            "title": "Personalna obsługa",
-            "description": "Indywidualna opieka dostosowana do potrzeb każdego psa"
-          }
-        }
-      },
-      "footer": {
-        "tagline": "Profesjonalna opieka nad psami z sercem",
-        "rights": "Wszystkie prawa zastrzeżone"
+    "facility": {
+      "subtitle": "Istniejące przedszkole i pensjonat dla psów",
+      "description": "Nasza główna siedziba w Staffanstorp oferuje kompleksową opiekę nad psami, w tym przedszkole dzienne, pensjonat i spacery towarzyskie. Dzięki strategicznemu położeniu zaledwie 10 minut od Lund i 15 minut od Malmö.",
+      "services": {
+        "daycare": "Przedszkole dzienne dla psów",
+        "boarding": "Pensjonat dla psów",
+        "grooming": "Obcinanie Pazurów & Kąpiel"
       }
     }
   }

@@ -11,9 +11,9 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 const PRICE_BY_TYPE: Record<string, number> = {
-  fulltime: PRICES.staffanstorp.fulltime,
-  'parttime-3': PRICES.staffanstorp.parttime3,
-  'parttime-2': PRICES.staffanstorp.parttime2,
+  fulltime: PRICES.fulltime,
+  'parttime-3': PRICES.parttime3,
+  'parttime-2': PRICES.parttime2,
   singleDay: 0,
   boarding: 0,
 };

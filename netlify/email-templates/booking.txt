@@ -73,7 +73,7 @@
 </head>
 <body>
   <div class="header">
-    <h1>{{#if location}}Intresseanmälan {{location}}{{else}}New Booking Request: {{inquiry_type}}{{/if}}</h1>
+    <h1>Bokningsförfrågan: {{inquiry_type}}</h1>
   </div>
  
   <div class="content">
@@ -158,14 +158,8 @@
    
     <!-- Booking Details Section -->
     <div class="section">
-      <h2>{{#if location}}Interest Details{{else}}Booking Details{{/if}}</h2>
+      <h2>Booking Details</h2>
       <table>
-        {{#if location}}
-        <tr>
-          <td class="label">Location:</td>
-          <td>{{location}}</td>
-        </tr>
-        {{else}}
         <tr>
           <td class="label">Inquiry Type:</td>
           <td>{{inquiry_type}}</td>
@@ -188,7 +182,6 @@
           <td class="label">End Date:</td>
           <td>{{end_date}}</td>
         </tr>
-        {{/if}}
        
         <!-- For all inquiries -->
         <tr>
@@ -199,7 +192,7 @@
     </div>
    
     <div class="footer">
-      <p>This email was sent from the Clever Dog website {{#if location}}interest form{{else}}booking form{{/if}} on {{request_date}}.</p>
+      <p>This email was sent from the Clever Dog website booking form on {{request_date}}.</p>
       <p>To respond, simply reply to this email or contact the customer directly.</p>
     </div>
   </div>

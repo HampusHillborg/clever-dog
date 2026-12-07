@@ -3,10 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { FaDog, FaWalking, FaCalendarAlt, FaBed, FaCalendarWeek } from 'react-icons/fa';
 
-interface PricingSectionProps {
-  location?: string;
-}
-
 interface PricingItem {
   title: string;
   icon: React.ReactElement;
@@ -19,10 +15,10 @@ interface PricingItem {
   extraInfo?: string;
 }
 
-const PricingSection: React.FC<PricingSectionProps> = ({ location: _location }) => {
+const PricingSection: React.FC = () => {
   const { t } = useTranslation();
 
-  // Updated pricing data - show all services for both locations
+  // Pricing by service type
   const pricingData: PricingItem[] = [
     {
       title: t('pricing.fullMonth'),
@@ -69,7 +65,7 @@ const PricingSection: React.FC<PricingSectionProps> = ({ location: _location }) 
     }
   ];
 
-  // Filter by type for layout and location
+  // Group by service type
   const monthlyPlans = pricingData.filter(item => item.type === 'monthly');
   const singleServices = pricingData.filter(item => item.type === 'single');
   

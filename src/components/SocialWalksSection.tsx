@@ -5,11 +5,7 @@ import { FaWalking, FaUsers, FaHeart } from 'react-icons/fa';
 // Import the image directly
 import socialWalkImport from '../assets/images/gallery/social_walk.jpeg';
 
-interface SocialWalksSectionProps {
-  location?: string;
-}
-
-const SocialWalksSection: React.FC<SocialWalksSectionProps> = ({ location: _location }) => {
+const SocialWalksSection: React.FC = () => {
   const { t } = useTranslation();
   const [imageError, setImageError] = useState(false);
 

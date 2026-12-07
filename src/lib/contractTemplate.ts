@@ -13,11 +13,11 @@ const TYPE_LABEL: Record<ContractType, string> = {
 
 const priceFor = (t: ContractType): string => {
   switch (t) {
-    case 'fulltime': return `${PRICES.staffanstorp.fulltime} kr/månad`;
-    case 'parttime-3': return `${PRICES.staffanstorp.parttime3} kr/månad`;
-    case 'parttime-2': return `${PRICES.staffanstorp.parttime2} kr/månad`;
-    case 'singleDay': return `${PRICES.staffanstorp.singleDay} kr/dag`;
-    case 'boarding': return `${PRICES.staffanstorp.boarding} kr/dygn`;
+    case 'fulltime': return `${PRICES.fulltime} kr/månad`;
+    case 'parttime-3': return `${PRICES.parttime3} kr/månad`;
+    case 'parttime-2': return `${PRICES.parttime2} kr/månad`;
+    case 'singleDay': return `${PRICES.singleDay} kr/dag`;
+    case 'boarding': return `${PRICES.boarding} kr/dygn`;
   }
 };
 

@@ -26,7 +26,7 @@ export type CustomerCost = {
 };
 
 const monthlyBaseFor = (type: DogType): number => {
-  const prices = PRICES.staffanstorp;
+  const prices = PRICES;
   if (type === 'fulltime') return prices.fulltime;
   if (type === 'parttime-3') return prices.parttime3;
   if (type === 'parttime-2') return prices.parttime2;
@@ -97,7 +97,7 @@ export const computeBillingForMonth = async (year: number, month: number): Promi
   }
 
   const result: CustomerCost[] = [];
-  const prices = PRICES.staffanstorp;
+  const prices = PRICES;
 
   for (const cust of customers) {
     const dogs = dogsByCustomer.get(cust.id) ?? [];

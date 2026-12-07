@@ -612,8 +612,8 @@ export default function BookingWizardSheet({ open, onClose, dog, onSuccess, init
               <p className="text-xs font-semibold text-orange-900 uppercase tracking-wide mb-0.5">Prisuppskattning</p>
               <p className="text-sm text-orange-900">
                 {isRangeType(selectedKind!)
-                  ? `${days} nätter × ${fmtKr(PRICES.staffanstorp.boarding)}`
-                  : `1 dag × ${fmtKr(PRICES.staffanstorp.singleDay)}`}
+                  ? `${days} nätter × ${fmtKr(PRICES.boarding)}`
+                  : `1 dag × ${fmtKr(PRICES.singleDay)}`}
                 <span className="font-bold ml-1.5">= {fmtKr(price)}</span>
               </p>
             </div>

@@ -31,7 +31,7 @@ const ContentSection = memo(({ t, openBookingForm }: { t: any, openBookingForm: 
       {t('heroTitle')}
     </h1>
     <p className="text-lg md:text-xl text-white mb-6 md:mb-8 max-w-2xl mx-auto">
-      {t('locationSelector.staffanstorp.description')}
+      {t('facility.description')}
     </p>
     <div className="flex flex-col sm:flex-row justify-center gap-3 md:gap-4">
       <motion.a

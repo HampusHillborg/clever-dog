@@ -11,7 +11,7 @@
     },
     "welcome": "Welcome to Clever Dog",
     "heroTitle": "Dog daycare in Staffanstorp near Malmö and Lund",
-    "heroDescription": "Dog daycare in Staffanstorp focusing on safety, joy, and development",
+    "heroDescription": "Dog daycare and boarding in Staffanstorp, near Malmö and Lund. Professional care with safety, joy and development in focus.",
     "cta": "Learn more",
     "bookCta": "Book a spot",
     "moveBanner": {
@@ -21,7 +21,6 @@
       "instagram": "Follow the build on Instagram",
       "close": "Close move information"
     },
-    "malmoCta": "New Dog Daycare in Malmö Videdal - Register Interest",
     "infoSection": {
       "title": "Information",
       "content": "I am currently renovating the dog daycare to create an even safer and more homely environment for all dogs. Among other things, there will be a fenced play area in the garden and private boxes for each dog adapted to their needs. I respect each dog's personality and let them make contact at their own pace. Pictures coming soon!"
@@ -51,9 +50,6 @@
         "role": "Dog Trainer",
         "bio": "My name is Nicole and I have several years of experience working in the dog industry. I care about every individual and strive to meet their daily needs so they can feel their very best. I am a trained dog handler and agility instructor, and I compete in agility myself with my Australian Shepherd Kriga."
       },
-      "bioMalmo": "We are a team of trained staff with big hearts for our four-legged friends. We run Clever Dog in Malmö Videdal, where safety and joy are at the center for every dog.",
-      "bio2Malmo": "Together we create a calm and loving environment for dogs to develop in. Our new, larger location in Malmö focuses on daycare services and social training with multiple trained staff members.",
-      "bio3Malmo": "With our central location in Malmö, we offer dog owners in the Malmö area convenient and accessible high-quality dog care in our modern, spacious facility.",
       "aboutUs": "About Us",
       "address": "Address",
       "email": "Email",
@@ -120,7 +116,7 @@
       "nailClippingDesc": "Nail clipping only",
       "groomingAndBath": "Nail clipping and bath",
       "groomingUnder8kg": "Under 8kg",
-      "groomingUnder20kg": "Under 20kg", 
+      "groomingUnder20kg": "Under 20kg",
       "groomingUnder40kg": "Under 40kg",
       "groomingOver40kg": "Over 40kg",
       "under8kg": "Under 8kg",
@@ -362,7 +358,7 @@
         "inquiryOptions": {
           "daycare": "Dog daycare (monthly)",
           "partTime": "Dog daycare (part-time)",
-          "singleDay": "Single day visit", 
+          "singleDay": "Single day visit",
           "boarding": "Boarding",
           "socialWalk": "Social Walk",
           "question": "General question",
@@ -402,27 +398,6 @@
         "successMessage": "Thank you for your booking request! We will review it and get back to you shortly.",
         "errorMessage": "An error occurred when sending your booking request. Please try again later."
       },
-      "malmo": {
-        "title": "Interest Registration - Malmö Videdal",
-        "subtitle": "New Dog Daycare in Malmö Videdal",
-        "description": "We are planning to open a new dog daycare in Malmö Videdal! Register your interest and we will contact you when we have more information to share.",
-        "successTitle": "Thank you for your interest!",
-        "successMessage": "We have received your interest registration for our new dog daycare in Malmö Videdal. We will contact you when we have more information to share.",
-        "ownerInfo": "Owner Information",
-        "dogInfo": "Dog Information",
-        "dogBehaviorHealth": "Dog Behavior and Health",
-        "socialization": "Socialization with other dogs",
-        "socializationPlaceholder": "How does your dog interact with other dogs? Has it been to daycare before?",
-        "problemBehaviors": "Problem behaviors or special needs",
-        "problemBehaviorsPlaceholder": "Are there any behaviors we should know about? E.g. afraid of certain sounds, needs extra patience...",
-        "allergies": "Allergies or health problems",
-        "allergiesPlaceholder": "Does your dog have any allergies, medications or health problems we should know about?",
-        "additionalInfoPlaceholder": "Please tell us about your dog, your needs or any questions you have...",
-        "addressPlaceholder": "Your address in Malmö Videdal",
-        "submit": "Register Interest for Malmö Videdal",
-        "submitting": "Sending...",
-        "close": "Close"
-      },
       "testimonial": "Amazing dog walking service! My dog loves their walks and always comes home happy and tired.",
       "testimonialAuthor": "Sarah M."
     },
@@ -438,59 +413,13 @@
       "viewAllReviews": "View All Reviews on Google",
       "reviewsCount": "{{count}} reviews"
     },
-    "locationSelector": {
-      "tagline": "Professional dog care in Skåne",
-      "hero": {
-        "title": "Welcome to Clever Dog",
-        "subtitle": "Choose your nearest location for professional dog care focusing on safety, joy, and development",
-        "locations": "Two locations to choose from"
-      },
-      "staffanstorp": {
-        "subtitle": "Established daycare & boarding",
-        "description": "Our headquarters in Staffanstorp offers full-service dog care including daycare, boarding, and social walks. With our strategic location just 10 minutes from Lund and 15 minutes from Malmö.",
-        "services": {
-          "daycare": "Dog Daycare",
-          "boarding": "Dog Boarding",
-          "grooming": "Nail Clipping & Bath"
-        },
-        "status": "Open Now"
-      },
-      "malmo": {
-        "subtitle": "Modern dog daycare in Malmö",
-        "description": "Our new dog daycare in Malmö offers modern dog care focused on daycare services and social training. Perfectly located in Videdal for dog owners in the Malmö area.",
-        "services": {
-          "daycare": "Dog Daycare",
-          "grooming": "Grooming & Bath",
-          "training": "Dog Training"
-        },
-        "status": "Open Now"
-      },
-      "services": "Our Services",
-      "buttons": {
-        "visit": "Visit This Location",
-        "interest": "Register Interest"
-      },
-      "about": {
-        "title": "About Clever Dog",
-        "description": "Clever Dog was founded with a passion for giving dogs the best possible care. We believe in creating a safe, loving environment where every dog can develop and be themselves.",
-        "features": {
-          "locations": {
-            "title": "Two Convenient Locations",
-            "description": "Strategically placed to serve all of southwestern Skåne"
-          },
-          "experience": {
-            "title": "Professional Expertise", 
-            "description": "Certified dog behaviorist with deep understanding of dogs"
-          },
-          "support": {
-            "title": "Personal Service",
-            "description": "Individual care adapted to each dog's needs"
-          }
-        }
-      },
-      "footer": {
-        "tagline": "Professional dog care with heart",
-        "rights": "All rights reserved"
+    "facility": {
+      "subtitle": "Established daycare & boarding",
+      "description": "Our headquarters in Staffanstorp offers full-service dog care including daycare, boarding, and social walks. With our strategic location just 10 minutes from Lund and 15 minutes from Malmö.",
+      "services": {
+        "daycare": "Dog Daycare",
+        "boarding": "Dog Boarding",
+        "grooming": "Nail Clipping & Bath"
       }
     }
   }

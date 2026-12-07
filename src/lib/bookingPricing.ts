@@ -9,7 +9,7 @@ export type BookingTypeKind = 'extra' | 'boarding' | 'single_day';
 // null          — legacy / unknown
 export type DogSubscriptionType = 'fulltime' | 'parttime-3' | 'parttime-2' | 'singleDay' | 'boarding' | null;
 
-const loc = PRICES.staffanstorp;
+const loc = PRICES;
 
 /**
  * Return the exact price in SEK (integer) for a booking request.

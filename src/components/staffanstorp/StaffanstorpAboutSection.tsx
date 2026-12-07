@@ -19,7 +19,7 @@ const StaffanstorpAboutSection: React.FC = () => {
               {t('about.title')} - Staffanstorp
             </h2>
             <p className="text-lg text-gray-600">
-              {t('locationSelector.staffanstorp.subtitle')}
+              {t('facility.subtitle')}
             </p>
           </div>
 
@@ -85,7 +85,7 @@ const StaffanstorpAboutSection: React.FC = () => {
                   <div>
                     <h4 className="font-semibold text-orange-900 mb-1">{t('pricing.daycare')}</h4>
                     <p className="text-sm text-orange-700">
-                      {t('locationSelector.staffanstorp.services.daycare')}
+                      {t('facility.services.daycare')}
                     </p>
                   </div>
                 </motion.div>
@@ -100,7 +100,7 @@ const StaffanstorpAboutSection: React.FC = () => {
                   <div>
                     <h4 className="font-semibold text-orange-900 mb-1">{t('pricing.boarding')}</h4>
                     <p className="text-sm text-orange-700">
-                      {t('locationSelector.staffanstorp.services.boarding')}
+                      {t('facility.services.boarding')}
                     </p>
                   </div>
                 </motion.div>
@@ -113,9 +113,9 @@ const StaffanstorpAboutSection: React.FC = () => {
                     <FaCut className="text-white text-lg" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-orange-900 mb-1">{t('locationSelector.staffanstorp.services.grooming')}</h4>
+                    <h4 className="font-semibold text-orange-900 mb-1">{t('facility.services.grooming')}</h4>
                     <p className="text-sm text-orange-700">
-                      {t('locationSelector.staffanstorp.services.grooming')}
+                      {t('facility.services.grooming')}
                     </p>
                   </div>
                 </motion.div>
