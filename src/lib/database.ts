@@ -1473,173 +1473,101 @@ export const deleteStaffSchedule = async (id: string): Promise<void> => {
   }
 };
 
-// Get staff absences for a specific employee or all employees (admin/platschef)
-export const getStaffAbsences = async (employeeId?: string, status?: 'pending' | 'approved' | 'rejected'): Promise<StaffAbsence[]> => {
-  if (!isSupabaseAvailable()) {
-    const saved = localStorage.getItem('cleverStaffAbsences');
-    const absences: StaffAbsence[] = saved ? JSON.parse(saved) : [];
-    let filtered = employeeId
-      ? absences.filter(a => a.employee_id === employeeId)
-      : absences;
-
-    if (status) {
-      filtered = filtered.filter(a => a.status === status);
-    }
-
-    return filtered;
-  }
-
-  try {
-    let query = supabase!
-      .from('staff_absences' as any)
-      .select('*')
-      .order('start_date', { ascending: false });
-
-    if (employeeId) {
-      query = query.eq('employee_id', employeeId);
-    }
-
-    if (status) {
-      query = query.eq('status', status);
-    }
-
-    const { data, error } = await query;
-
-    if (error) throw error;
-
-    return (data || []) as unknown as StaffAbsence[];
-  } catch (error) {
-    console.error('Error fetching staff absences:', error);
-    const saved = localStorage.getItem('cleverStaffAbsences');
-    return saved ? JSON.parse(saved) : [];
-  }
+// Personnel absence data is never read from or written to browser storage.
+const requireAbsenceDatabase = () => {
+  if (!supabase) throw new Error('Anslutningen till frånvarosystemet saknas.');
+  return supabase;
 };
 
-// Save or create staff absence
-export const saveStaffAbsence = async (absence: Omit<StaffAbsence, 'created_at' | 'updated_at' | 'reviewed_at' | 'reviewed_by'>): Promise<StaffAbsence> => {
-  const now = new Date().toISOString();
+type AbsenceRow = Database['public']['Tables']['staff_absences']['Row'];
 
-  // Always save to localStorage first as backup
-  const saved = localStorage.getItem('cleverStaffAbsences');
-  const absences: StaffAbsence[] = saved ? JSON.parse(saved) : [];
-
-  const existingIndex = absences.findIndex(a => a.id === absence.id);
-  const absenceData: StaffAbsence = {
-    ...absence,
-    reviewed_by: absence.status !== 'pending' ? (absence as any).reviewed_by : undefined,
-    reviewed_at: absence.status !== 'pending' ? (absence as any).reviewed_at : undefined,
-    created_at: absence.id ? (absence as any).created_at || now : now,
-    updated_at: now,
+const mapAbsenceRow = (row: AbsenceRow): StaffAbsence => {
+  if (!['sick', 'vacation', 'personal', 'other'].includes(row.type) ||
+      !['pending', 'approved', 'rejected'].includes(row.status)) {
+    throw new Error('Frånvaroposten har ett okänt format.');
+  }
+  return {
+    ...row,
+    type: row.type as StaffAbsence['type'],
+    status: row.status as StaffAbsence['status'],
+    reason: row.reason ?? undefined,
+    reviewed_by: row.reviewed_by ?? undefined,
+    reviewed_at: row.reviewed_at ?? undefined,
+    created_at: row.created_at ?? '',
+    updated_at: row.updated_at ?? '',
   };
-
-  if (existingIndex >= 0) {
-    absences[existingIndex] = absenceData;
-  } else {
-    absences.push(absenceData);
-  }
-  localStorage.setItem('cleverStaffAbsences', JSON.stringify(absences));
-
-  // Try to save to Supabase if available
-  if (isSupabaseAvailable()) {
-    try {
-      const insertData: any = {
-        employee_id: absence.employee_id,
-        start_date: absence.start_date,
-        end_date: absence.end_date,
-        type: absence.type,
-        reason: absence.reason || null,
-        status: absence.status,
-      };
-
-      const query = supabase!.from('staff_absences' as any) as any;
-      const { data, error } = existingIndex >= 0
-        ? await query.update(insertData).eq('id', absence.id).select().single()
-        : await query.insert(insertData).select().single();
-
-      if (!error && data) {
-        const index = absences.findIndex(a => a.id === absence.id);
-        if (index >= 0) {
-          absences[index] = data as StaffAbsence;
-        } else {
-          absences.push(data as StaffAbsence);
-        }
-        localStorage.setItem('cleverStaffAbsences', JSON.stringify(absences));
-        return data as StaffAbsence;
-      }
-    } catch (error) {
-      console.error('Error saving staff absence to Supabase:', error);
-    }
-  }
-
-  return absenceData;
 };
 
-// Update absence status (for admin/platschef to approve/reject)
+export const validAbsenceDates = (start: string, end: string): boolean => {
+  const valid = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  };
+  return valid(start) && valid(end) && start <= end;
+};
+
+export const getStaffAbsences = async (employeeId?: string, status?: StaffAbsence['status']): Promise<StaffAbsence[]> => {
+  let query = requireAbsenceDatabase().from('staff_absences').select('*').order('start_date', { ascending: false });
+  if (employeeId) query = query.eq('employee_id', employeeId);
+  if (status) query = query.eq('status', status);
+  const { data, error } = await query;
+  if (error || !data) throw new Error('Kunde inte läsa frånvaron från servern.');
+  return data.map(mapAbsenceRow);
+};
+
+export const saveStaffAbsence = async (
+  absence: Omit<StaffAbsence, 'created_at' | 'updated_at' | 'reviewed_at' | 'reviewed_by'>,
+): Promise<StaffAbsence> => {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(absence.id) ||
+      !validAbsenceDates(absence.start_date, absence.end_date) || absence.status !== 'pending') {
+    throw new Error('Frånvaron har ogiltiga uppgifter.');
+  }
+  const db = requireAbsenceDatabase();
+  const reason = absence.reason?.trim() || null;
+  const { data, error } = await db.from('staff_absences').insert({
+    id: absence.id,
+    employee_id: absence.employee_id,
+    start_date: absence.start_date,
+    end_date: absence.end_date,
+    type: absence.type,
+    reason,
+    status: 'pending',
+  }).select('*').single();
+  if (!error && data) return mapAbsenceRow(data);
+
+  // The first attempt may have completed even if the response was lost. Read
+  // back exactly this submission before counting a duplicate ID as success.
+  if (error?.code === '23505') {
+    const found = await db.from('staff_absences').select('*').eq('id', absence.id)
+      .eq('employee_id', absence.employee_id).maybeSingle();
+    if (!found.error && found.data && found.data.start_date === absence.start_date &&
+        found.data.end_date === absence.end_date && found.data.type === absence.type &&
+        found.data.reason === reason) return mapAbsenceRow(found.data);
+  }
+  throw new Error('Frånvaron kunde inte bekräftas av servern.');
+};
+
 export const updateAbsenceStatus = async (id: string, status: 'approved' | 'rejected', reviewedBy: string): Promise<StaffAbsence> => {
-  const now = new Date().toISOString();
-
-  // Update localStorage
-  const saved = localStorage.getItem('cleverStaffAbsences');
-  const absences: StaffAbsence[] = saved ? JSON.parse(saved) : [];
-  const index = absences.findIndex(a => a.id === id);
-
-  if (index >= 0) {
-    absences[index] = {
-      ...absences[index],
-      status,
-      reviewed_by: reviewedBy,
-      reviewed_at: now,
-      updated_at: now,
-    };
-    localStorage.setItem('cleverStaffAbsences', JSON.stringify(absences));
+  const db = requireAbsenceDatabase();
+  const { data, error } = await db.from('staff_absences').update({
+    status,
+    reviewed_by: reviewedBy,
+    reviewed_at: new Date().toISOString(),
+  }).eq('id', id).eq('status', 'pending').select('*').maybeSingle();
+  if (error) throw new Error('Beslutet kunde inte sparas.');
+  if (data) return mapAbsenceRow(data);
+  const found = await db.from('staff_absences').select('*').eq('id', id).maybeSingle();
+  if (!found.error && found.data && found.data.status === status && found.data.reviewed_by === reviewedBy) {
+    return mapAbsenceRow(found.data);
   }
-
-  // Update Supabase
-  if (isSupabaseAvailable()) {
-    try {
-      const query = supabase!.from('staff_absences' as any) as any;
-      const { data, error } = await query.update({
-        status,
-        reviewed_by: reviewedBy,
-        reviewed_at: now,
-      }).eq('id', id).select().single();
-
-      if (!error && data) {
-        if (index >= 0) {
-          absences[index] = data as StaffAbsence;
-        }
-        localStorage.setItem('cleverStaffAbsences', JSON.stringify(absences));
-        return data as StaffAbsence;
-      }
-    } catch (error) {
-      console.error('Error updating absence status in Supabase:', error);
-    }
-  }
-
-  return absences[index] || {} as StaffAbsence;
+  throw new Error('Ärendet är inte längre väntande. Hämta senaste listan innan du försöker igen.');
 };
 
-// Delete staff absence
 export const deleteStaffAbsence = async (id: string): Promise<void> => {
-  const saved = localStorage.getItem('cleverStaffAbsences');
-  if (saved) {
-    const absences: StaffAbsence[] = JSON.parse(saved);
-    const filtered = absences.filter(a => a.id !== id);
-    localStorage.setItem('cleverStaffAbsences', JSON.stringify(filtered));
-  }
-
-  if (isSupabaseAvailable()) {
-    try {
-      const { error } = await supabase!
-        .from('staff_absences' as any)
-        .delete()
-        .eq('id', id);
-
-      if (error) throw error;
-    } catch (error) {
-      console.error('Error deleting staff absence from Supabase:', error);
-    }
-  }
+  const { data, error } = await requireAbsenceDatabase().from('staff_absences')
+    .delete().eq('id', id).select('id').maybeSingle();
+  if (error || data?.id !== id) throw new Error('Borttagningen kunde inte bekräftas. Hämta senaste listan och kontrollera ärendet.');
 };
 
 // =============================================================================

@@ -31,7 +31,7 @@ import {
   getStaffAbsences,
   saveStaffAbsence,
   updateAbsenceStatus,
-  deleteStaffAbsence,
+  validAbsenceDates,
   deleteApplication,
   type BoxSettings,
   type Application,
@@ -365,32 +365,6 @@ const AdminPage: React.FC = () => {
     loadEmployees();
   }, []);
 
-  // Load staff schedules and absences
-  useEffect(() => {
-    const loadStaffData = async () => {
-      try {
-        if (userRole === 'employee' && currentUser?.id) {
-          // Employees see only their own data
-          const schedules = await getStaffSchedules(currentUser.id);
-          const absences = await getStaffAbsences(currentUser.id);
-          setStaffSchedules(schedules);
-          setStaffAbsences(absences);
-        } else if (userRole === 'admin' || userRole === 'platschef') {
-          // Admin/platschef see all data
-          const schedules = await getStaffSchedules();
-          const absences = await getStaffAbsences();
-          setStaffSchedules(schedules);
-          setStaffAbsences(absences);
-        }
-      } catch (error) {
-        console.error('Error loading staff data:', error);
-      }
-    };
-    if (isLoggedIn && currentUser) {
-      loadStaffData();
-    }
-  }, [isLoggedIn, currentUser, userRole]);
-
   // Save box settings to database and state
   const saveBoxSettings = async (settings: BoxSettings) => {
     setBoxSettings(settings);
@@ -439,6 +413,55 @@ const AdminPage: React.FC = () => {
   const [absenceError, setAbsenceError] = useState('');
   const [isSavingAbsence, setIsSavingAbsence] = useState(false);
   const [hoursViewMonth, setHoursViewMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM format
+  const [absenceSaved, setAbsenceSaved] = useState('');
+  const [absenceRead, setAbsenceRead] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [absenceReload, setAbsenceReload] = useState(0);
+  const [absenceDecisionError, setAbsenceDecisionError] = useState('');
+  const [busyAbsenceRows, setBusyAbsenceRows] = useState<string[]>([]);
+  // Keep retry identity in this session only, never store the reason on disk.
+  const absenceDraft = useRef<{ fingerprint: string; id: string } | null>(null);
+  const absenceSubmit = useRef<symbol | null>(null);
+  const absenceActions = useRef(new Map<string, symbol>());
+  const absenceAccount = currentUser?.id;
+
+  useEffect(() => {
+    absenceDraft.current = null;
+    absenceSubmit.current = null;
+    absenceActions.current.clear();
+    setBusyAbsenceRows([]);
+    setIsSavingAbsence(false);
+    setIsAbsenceModalOpen(false);
+    setAbsenceForm({ start_date: '', end_date: '', type: 'sick', reason: '' });
+    setAbsenceError('');
+    setAbsenceSaved('');
+    setAbsenceDecisionError('');
+    setStaffAbsences([]);
+    setStaffSchedules([]);
+  }, [absenceAccount, isLoggedIn, userRole]);
+
+  useEffect(() => {
+    if (!isLoggedIn || !absenceAccount || !userRole) return;
+    let active = true;
+    const employeeId = userRole === 'employee' ? absenceAccount : undefined;
+    void getStaffSchedules(employeeId).then(rows => {
+      if (active) setStaffSchedules(rows);
+    }).catch(() => { if (active) setStaffSchedules([]); });
+    return () => { active = false; };
+  }, [absenceAccount, isLoggedIn, userRole]);
+
+  useEffect(() => {
+    if (!isLoggedIn || !absenceAccount || !userRole) return;
+    if (!(['staff-absences', 'staff-schedules', 'my-schedule', 'my-absences'] as AdminView[]).includes(currentView)) return;
+    let active = true;
+    setAbsenceRead('loading');
+    void getStaffAbsences(userRole === 'employee' ? absenceAccount : undefined).then(rows => {
+      if (active) { setStaffAbsences(rows); setAbsenceRead('ready'); }
+    }).catch(() => {
+      if (active) { setStaffAbsences([]); setAbsenceRead('error'); }
+    });
+    return () => { active = false; };
+  }, [absenceAccount, isLoggedIn, userRole, currentView, absenceReload]);
+
 
   const [draggedDog, setDraggedDog] = useState<Dog | null>(null);
   const [linkedCustomers, setLinkedCustomers] = useState<Customer[]>([]);
@@ -764,84 +787,86 @@ const AdminPage: React.FC = () => {
   };
 
   const openAbsenceModal = () => {
-    setAbsenceForm({
-      start_date: '',
-      end_date: '',
-      type: 'sick',
-      reason: '',
-    });
-    setAbsenceError('');
+    if (absenceSubmit.current) return;
+    setAbsenceSaved('');
     setIsAbsenceModalOpen(true);
   };
 
+  const closeAbsenceModal = () => {
+    if (absenceSubmit.current) return;
+    setIsAbsenceModalOpen(false);
+    if (!absenceDraft.current) {
+      setAbsenceForm({ start_date: '', end_date: '', type: 'sick', reason: '' });
+      setAbsenceError('');
+    }
+  };
+
   const handleSaveAbsence = async () => {
+    if (absenceSubmit.current) return;
+    const { start_date, end_date, type, reason } = absenceForm;
+    if (!validAbsenceDates(start_date, end_date)) {
+      setAbsenceError('Ange giltiga datum. Slutdatum får inte ligga före startdatum.');
+      return;
+    }
+    if (!absenceAccount || !supabase) {
+      setAbsenceError('Frånvaron kan inte skickas utan en ansluten inloggning.');
+      return;
+    }
+    const pending = { employee_id: absenceAccount, start_date, end_date, type, reason: reason.trim() || undefined, status: 'pending' as const };
+    const fingerprint = JSON.stringify(pending);
+    const operation = Symbol();
+    absenceSubmit.current = operation;
     setAbsenceError('');
     setIsSavingAbsence(true);
-
-    if (!absenceForm.start_date || !absenceForm.end_date) {
-      setAbsenceError('Start- och slutdatum måste anges');
-      setIsSavingAbsence(false);
-      return;
-    }
-
-    if (!currentUser?.id) {
-      setAbsenceError('Du måste vara inloggad');
-      setIsSavingAbsence(false);
-      return;
-    }
-
     try {
-      const absenceData: Omit<StaffAbsence, 'created_at' | 'updated_at' | 'reviewed_at' | 'reviewed_by'> = {
-        id: '',
-        employee_id: currentUser.id,
-        start_date: absenceForm.start_date,
-        end_date: absenceForm.end_date,
-        type: absenceForm.type,
-        reason: absenceForm.reason || undefined,
-        status: 'pending',
-      };
-
-      const savedAbsence = await saveStaffAbsence(absenceData);
-
-      setStaffAbsences(prev => [...prev, savedAbsence]);
-
+      if (!absenceDraft.current || absenceDraft.current.fingerprint !== fingerprint) {
+        absenceDraft.current = { fingerprint, id: crypto.randomUUID() };
+      }
+      const id = absenceDraft.current.id;
+      const saved = await saveStaffAbsence({ ...pending, id });
+      if (absenceSubmit.current !== operation) return;
+      if (saved.id !== id || saved.employee_id !== absenceAccount) throw new Error('Unconfirmed absence');
+      setStaffAbsences(prev => [...prev.filter(row => row.id !== saved.id), saved]);
+      absenceDraft.current = null;
       setIsAbsenceModalOpen(false);
-      setAbsenceForm({
-        start_date: '',
-        end_date: '',
-        type: 'sick',
-        reason: '',
-      });
-      setIsSavingAbsence(false);
-    } catch (error: any) {
-      setAbsenceError(error.message || 'Kunde inte spara frånvaro');
-      setIsSavingAbsence(false);
+      setAbsenceForm({ start_date: '', end_date: '', type: 'sick', reason: '' });
+      setAbsenceSaved('Frånvaroanmälan är sparad.');
+      setAbsenceReload(value => value + 1);
+    } catch {
+      if (absenceSubmit.current === operation) {
+        setAbsenceError('Servern bekräftade inte att anmälan sparades. Försök igen med samma uppgifter.');
+      }
+    } finally {
+      if (absenceSubmit.current === operation) {
+        absenceSubmit.current = null;
+        setIsSavingAbsence(false);
+      }
     }
   };
 
-  const handleApproveAbsence = async (id: string) => {
-    if (!currentUser?.id) return;
-
+  const handleAbsenceDecision = async (id: string, status: 'approved' | 'rejected') => {
+    if (!absenceAccount || (userRole !== 'admin' && userRole !== 'platschef') || absenceActions.current.has(id)) return;
+    const operation = Symbol();
+    absenceActions.current.set(id, operation);
+    setBusyAbsenceRows([...absenceActions.current.keys()]);
+    setAbsenceDecisionError('');
     try {
-      const updated = await updateAbsenceStatus(id, 'approved', currentUser.id);
-      setStaffAbsences(prev => prev.map(a => a.id === id ? updated : a));
-    } catch (error) {
-      console.error('Error approving absence:', error);
-      alert('Kunde inte godkänna frånvaro');
+      const updated = await updateAbsenceStatus(id, status, absenceAccount);
+      if (absenceActions.current.get(id) !== operation) return;
+      if (updated.id !== id || updated.status !== status) throw new Error('Unconfirmed decision');
+      setStaffAbsences(prev => prev.map(row => row.id === id ? updated : row));
+      setAbsenceReload(value => value + 1);
+    } catch {
+      if (absenceActions.current.get(id) === operation) setAbsenceDecisionError('Servern bekräftade inte beslutet. Hämta senaste listan innan du försöker igen.');
+    } finally {
+      if (absenceActions.current.get(id) === operation) {
+        absenceActions.current.delete(id);
+        setBusyAbsenceRows([...absenceActions.current.keys()]);
+      }
     }
   };
-
-  const handleRejectAbsence = async (id: string) => {
-    if (!currentUser?.id) return;
-
-    try {
-      const updated = await updateAbsenceStatus(id, 'rejected', currentUser.id);
-      setStaffAbsences(prev => prev.map(a => a.id === id ? updated : a));
-    } catch (error) {
-      console.error('Error rejecting absence:', error);
-      alert('Kunde inte avvisa frånvaro');
-    }
-  };
+  const handleApproveAbsence = (id: string) => handleAbsenceDecision(id, 'approved');
+  const handleRejectAbsence = (id: string) => handleAbsenceDecision(id, 'rejected');
 
   // Employee management functions
   const openEmployeeModal = (employee?: Employee) => {
@@ -3123,8 +3148,8 @@ const AdminPage: React.FC = () => {
       ] } satisfies Group] : []),
       { title: 'Personal', items: manager ? [
         { label: 'Personalschema', view: 'staff-schedules' },
-        { label: 'Frånvaro', view: 'staff-absences', count: staffAbsences.filter(a => a.status === 'pending').length || undefined },
-        { label: 'Arbetade timmar', view: 'staff-hours' },
+        { label: 'Frånvaro', view: 'staff-absences' },
+        { label: 'Schemalagda timmar', view: 'staff-hours' },
       ] : [{ label: 'Mitt schema', view: 'my-schedule' }] },
     ];
     const secondaryGroups: Group[] = manager ? [
@@ -6106,8 +6131,22 @@ const AdminPage: React.FC = () => {
     );
   };
 
+  const renderAbsenceFeedback = () => (
+    <div className="space-y-2 pb-2">
+      {absenceRead === 'loading' && <p role="status" className="text-sm text-slate-600">Läser frånvaroanmälningar…</p>}
+      {absenceRead === 'error' && <p role="alert" className="text-sm text-red-800">Frånvaroanmälningarna kunde inte hämtas. Det betyder inte att listan är tom.</p>}
+      {absenceDecisionError && <p role="alert" className="text-sm text-red-800">{absenceDecisionError}</p>}
+      <button type="button" disabled={absenceRead === 'loading'} className="text-sm underline disabled:opacity-50" onClick={() => {
+        setAbsenceDecisionError('');
+        setAbsenceReload(value => value + 1);
+      }}>Hämta senaste frånvaro</button>
+    </div>
+  );
+
   // Render staff schedules view (for admin/platschef) — week grid + bulk creation.
   const renderStaffSchedules = () => (
+    <>
+    {renderAbsenceFeedback()}
     <StaffSchedulingTab
       employees={employees}
       schedules={staffSchedules}
@@ -6118,6 +6157,7 @@ const AdminPage: React.FC = () => {
       onApproveAbsence={handleApproveAbsence}
       onRejectAbsence={handleRejectAbsence}
     />
+    </>
   );
 
   // Calculate hours worked for an employee in a given month
@@ -6170,7 +6210,7 @@ const AdminPage: React.FC = () => {
       <div className="space-y-3 sm:space-y-6">
         <div className="bg-white rounded-lg shadow-lg p-3 sm:p-6">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0 mb-4 sm:mb-6">
-            <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Arbetade Timmar</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Schemalagda timmar</h2>
             <div className="flex items-center gap-2">
               <label className="text-sm font-medium text-gray-700">Månad:</label>
               <input
@@ -6184,10 +6224,11 @@ const AdminPage: React.FC = () => {
 
           <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
             <div className="text-lg font-semibold text-blue-900">
-              Totalt arbetade timmar för {monthName}: <span className="text-2xl">{totalHours.toFixed(2)}</span> timmar
+              Totalt schemalagda timmar för {monthName}: <span className="text-2xl">{totalHours.toFixed(2)}</span> timmar
             </div>
           </div>
 
+          <p className="mb-4 text-sm text-slate-600">Visar schemalagda pass för aktiv personal. Raster och frånvaro dras inte av. Siffran är inte faktiskt arbetad tid.</p>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
@@ -6242,6 +6283,8 @@ const AdminPage: React.FC = () => {
         <div className="bg-white rounded-lg shadow-lg p-3 sm:p-6">
           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6">Frånvaroanmälningar</h2>
 
+          {renderAbsenceFeedback()}
+          {absenceRead === 'ready' && <>
           {/* Pending absences */}
           <div className="mb-6">
             <h3 className="text-lg font-semibold text-gray-800 mb-3">
@@ -6269,12 +6312,14 @@ const AdminPage: React.FC = () => {
                         <div className="flex gap-2">
                           <button
                             onClick={() => handleApproveAbsence(absence.id)}
+                            disabled={busyAbsenceRows.includes(absence.id)}
                             className="px-3 py-1 bg-green-500 text-white rounded-md hover:bg-green-600 text-sm"
                           >
                             Godkänn
                           </button>
                           <button
                             onClick={() => handleRejectAbsence(absence.id)}
+                            disabled={busyAbsenceRows.includes(absence.id)}
                             className="px-3 py-1 bg-red-500 text-white rounded-md hover:bg-red-600 text-sm"
                           >
                             Avvisa
@@ -6341,6 +6386,7 @@ const AdminPage: React.FC = () => {
               </div>
             )}
           </div>
+          </>}
         </div>
       </div>
     );
@@ -6404,8 +6450,10 @@ const AdminPage: React.FC = () => {
             </button>
           </div>
 
+          {renderAbsenceFeedback()}
+          {absenceSaved && <p role="status" className="text-sm text-green-800">{absenceSaved}</p>}
           <div className="space-y-2">
-            {staffAbsences.map(absence => (
+            {(absenceRead === 'ready' ? staffAbsences : []).map(absence => (
               <div
                 key={absence.id}
                 className={`border rounded-lg p-4 ${absence.status === 'pending' ? 'border-yellow-200 bg-yellow-50' :
@@ -6435,7 +6483,7 @@ const AdminPage: React.FC = () => {
                 </div>
               </div>
             ))}
-            {staffAbsences.length === 0 && (
+            {absenceRead === 'ready' && staffAbsences.length === 0 && (
               <p className="text-center text-gray-400 py-8">Inga frånvaroanmälningar</p>
             )}
           </div>
@@ -6444,11 +6492,15 @@ const AdminPage: React.FC = () => {
         {/* Absence Modal */}
         {isAbsenceModalOpen && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <form role="dialog" aria-modal="true" aria-labelledby="absence-dialog-title" autoComplete="off"
+              onSubmit={event => { event.preventDefault(); void handleSaveAbsence(); }}
+              className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center p-4 sm:p-6 border-b border-gray-200">
-                <h3 className="text-lg sm:text-xl font-bold">Anmäl frånvaro</h3>
+                <h3 id="absence-dialog-title" className="text-lg sm:text-xl font-bold">Anmäl frånvaro</h3>
                 <button
-                  onClick={() => setIsAbsenceModalOpen(false)}
+                  type="button" onClick={closeAbsenceModal}
+                  aria-label="Stäng frånvaroformuläret"
+                  disabled={isSavingAbsence}
                   className="text-gray-500 hover:text-gray-700"
                 >
                   <FaTimes className="text-lg sm:text-xl" />
@@ -6457,26 +6509,28 @@ const AdminPage: React.FC = () => {
 
               <div className="p-4 sm:p-6 space-y-4">
                 {absenceError && (
-                  <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded-md text-sm">
+                  <div role="alert" className="bg-red-50 border border-red-200 text-red-800 p-3 rounded-md text-sm">
                     {absenceError}
                   </div>
                 )}
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Startdatum *</label>
+                    <label htmlFor="staff-absence-start_date" className="block text-sm font-medium text-gray-700 mb-1">Startdatum *</label>
                     <input
                       type="date"
-                      value={absenceForm.start_date}
+                      disabled={isSavingAbsence}
+                      id="staff-absence-start_date" value={absenceForm.start_date}
                       onChange={(e) => setAbsenceForm({ ...absenceForm, start_date: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-md"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Slutdatum *</label>
+                    <label htmlFor="staff-absence-end_date" className="block text-sm font-medium text-gray-700 mb-1">Slutdatum *</label>
                     <input
                       type="date"
-                      value={absenceForm.end_date}
+                      disabled={isSavingAbsence}
+                      id="staff-absence-end_date" value={absenceForm.end_date}
                       onChange={(e) => setAbsenceForm({ ...absenceForm, end_date: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-md"
                     />
@@ -6484,9 +6538,10 @@ const AdminPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Typ *</label>
+                  <label htmlFor="staff-absence-type" className="block text-sm font-medium text-gray-700 mb-1">Typ *</label>
                   <select
-                    value={absenceForm.type}
+                    disabled={isSavingAbsence}
+                      id="staff-absence-type" value={absenceForm.type}
                     onChange={(e) => setAbsenceForm({ ...absenceForm, type: e.target.value as 'sick' | 'vacation' | 'personal' | 'other' })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md"
                   >
@@ -6498,34 +6553,35 @@ const AdminPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Anledning</label>
+                  <label htmlFor="staff-absence-reason" className="block text-sm font-medium text-gray-700 mb-1">Anledning</label>
                   <textarea
-                    value={absenceForm.reason}
+                    disabled={isSavingAbsence}
+                      id="staff-absence-reason" value={absenceForm.reason}
                     onChange={(e) => setAbsenceForm({ ...absenceForm, reason: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md"
                     rows={3}
-                    placeholder="Beskriv anledningen till frånvaron..."
+                    placeholder="Valfritt. Skriv inte medicinska detaljer."
                   />
                 </div>
               </div>
 
               <div className="flex justify-end gap-2 p-4 sm:p-6 border-t border-gray-200">
                 <button
-                  onClick={() => setIsAbsenceModalOpen(false)}
+                  type="button" onClick={closeAbsenceModal}
                   className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
                   disabled={isSavingAbsence}
                 >
                   Avbryt
                 </button>
                 <button
-                  onClick={handleSaveAbsence}
+                  type="submit"
                   className="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary-dark"
                   disabled={isSavingAbsence}
                 >
                   {isSavingAbsence ? 'Sparar...' : 'Skicka anmälan'}
                 </button>
               </div>
-            </div>
+            </form>
           </div>
         )}
       </div>
@@ -7343,7 +7399,7 @@ const AdminPage: React.FC = () => {
     dashboard: 'Clever Dog · Översikt', dogs: 'Hundar', contracts: 'Kontrakt',
     'planning-staffanstorp': 'Boxplanering', 'boarding-staffanstorp': 'Pensionat', 'calendar-staffanstorp': 'Kalender',
     statistics: 'Statistik och inkomst', settings: 'Inställningar', applications: 'Förfrågningar', meetings: 'Möten',
-    'staff-schedules': 'Personalschema', 'staff-absences': 'Frånvaro', 'staff-hours': 'Arbetade timmar',
+    'staff-schedules': 'Personalschema', 'staff-absences': 'Frånvaro', 'staff-hours': 'Schemalagda timmar',
     'my-schedule': 'Mitt schema', 'my-absences': 'Min frånvaro', customers: 'Kunder', 'booking-requests': 'Förfrågningar', 'other-requests': 'Förfrågningar',
     'admin-messages': 'Meddelanden', 'customer-stats': 'Kundstatistik', today: 'Idag · incheckning', economy: 'Ekonomi',
     'staffanstorp-hub': 'Planering', closures: 'Stängda dagar', capacity: 'Kapacitet',
