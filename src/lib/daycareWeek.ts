@@ -15,13 +15,29 @@ export const normalizeDays = (days: number[]) =>
 export function rowStatus(row: DaycareWeekRow) {
   const count = normalizeDays(row.days).length;
   const target = dayTarget(row.plan);
-  if (!count) return 'Oplanerad';
+  if (!count) return 'Saknar dagar';
   if (target === null) return 'Antal dagar ej bestämt';
   const difference = Math.abs(count - target);
   const days = difference === 1 ? '1 dag' : `${difference} dagar`;
   if (count < target) return `${days} kvar`;
   if (count > target) return `${days} för många`;
   return 'Planerad';
+}
+
+/** Recover only local rows not already linked or named in the shared draft. */
+export function addMissingLocalRows(shared: DaycareWeekRow[], local: DaycareWeekRow[]) {
+  const cleanName = (name: string) => name.trim().toLocaleLowerCase('sv-SE');
+  const ids = new Set(shared.map(row => row.id));
+  const names = new Set(shared.map(row => cleanName(row.name)));
+  const dogIds = new Set(shared.flatMap(row => row.dogId ? [row.dogId] : []));
+  return [...shared, ...local.filter(row => {
+    const name = cleanName(row.name);
+    if (ids.has(row.id) || names.has(name) || (row.dogId && dogIds.has(row.dogId))) return false;
+    ids.add(row.id);
+    names.add(name);
+    if (row.dogId) dogIds.add(row.dogId);
+    return true;
+  })];
 }
 
 export function countByWeekday(rows: DaycareWeekRow[]) {

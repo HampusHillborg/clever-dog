@@ -61,7 +61,7 @@ import BoardingGoogleCalendar from './admin/BoardingGoogleCalendar';
 import DaycareWeekTab from './admin/DaycareWeekTab';
 import StaffSchedulingTab from './admin/scheduling/StaffSchedulingTab';
 import OwnerInput from './admin/OwnerInput';
-import { useAdminBadges } from './admin/useAdminBadges';
+import { useAdminBadges, webRequestSection, type RequestSection } from './admin/useAdminBadges';
 import { sendNotification } from '../lib/notifications';
 import { todayLocalIso } from '../lib/localDate';
 import { assignPlanningDog, copyPlanningAssignments, formatPlanningDate, planningWeekDates, planningWeekNumber, shiftPlanningDate } from '../lib/planning';
@@ -166,7 +166,7 @@ interface DogStatistics {
   };
 }
 
-type AdminView = 'dashboard' | 'contracts' | 'planning-staffanstorp' | 'dogs' | 'boarding-staffanstorp' | 'calendar-staffanstorp' | 'statistics' | 'settings' | 'applications' | 'meetings' | 'staff-schedules' | 'staff-absences' | 'staff-hours' | 'my-schedule' | 'my-absences' | 'customers' | 'booking-requests' | 'admin-messages' | 'customer-stats' | 'today' | 'economy' | 'staffanstorp-hub' | 'closures' | 'capacity';
+type AdminView = 'dashboard' | 'contracts' | 'planning-staffanstorp' | 'dogs' | 'boarding-staffanstorp' | 'calendar-staffanstorp' | 'statistics' | 'settings' | 'applications' | 'meetings' | 'staff-schedules' | 'staff-absences' | 'staff-hours' | 'my-schedule' | 'my-absences' | 'customers' | 'booking-requests' | 'other-requests' | 'admin-messages' | 'customer-stats' | 'today' | 'economy' | 'staffanstorp-hub' | 'closures' | 'capacity';
 type StaffanstorpSubTab = 'planning' | 'daycare-week' | 'calendar' | 'boarding' | 'google-boarding';
 
 type UserRole = 'admin' | 'employee' | 'platschef';
@@ -205,7 +205,8 @@ const AdminPage: React.FC = () => {
 
   const [currentView, setCurrentView] = useState<AdminView>('dashboard');
   const [staffanstorpSubTab, setStaffanstorpSubTab] = useState<StaffanstorpSubTab>('planning');
-  const badges = useAdminBadges(isLoggedIn);
+  const [badgeRefresh, setBadgeRefresh] = useState(0);
+  const badges = useAdminBadges(isLoggedIn, { overview: true, manager: userRole !== 'employee', refreshKey: `${currentView}:${badgeRefresh}` });
   const [contracts] = useState<ContractData[]>([]);
   const [dogs, setDogs] = useState<Dog[]>([]);
   const [dogsStatus, setDogsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -290,6 +291,7 @@ const AdminPage: React.FC = () => {
   // Applications state
   const [applications, setApplications] = useState<Application[]>([]);
   const [applicationsLoadError, setApplicationsLoadError] = useState(false);
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
   const [applicationsFilter, setApplicationsFilter] = useState<'all' | 'new' | 'reviewed' | 'approved' | 'rejected' | 'matched' | 'added'>('all');
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [applicationMatchingDogs, setApplicationMatchingDogs] = useState<Dog[]>([]);
@@ -1713,8 +1715,9 @@ const AdminPage: React.FC = () => {
     }
   }, [boardingRecords]);
 
-  // Load meetings from database
+  // Load meetings after login so the dashboard has an authenticated read.
   useEffect(() => {
+    if (!isLoggedIn) return;
     const loadMeetings = async () => {
       try {
         const loadedMeetings = await getMeetings();
@@ -1724,13 +1727,15 @@ const AdminPage: React.FC = () => {
       }
     };
     loadMeetings();
-  }, []);
+  }, [isLoggedIn]);
 
-  // Load applications from the shared database, never from a browser cache.
+  // Load applications from the shared database only in the manager inbox.
+  const inRequestsHub = currentView === 'applications' || currentView === 'booking-requests' || currentView === 'other-requests';
   useEffect(() => {
-    if (userRole !== 'admin' && userRole !== 'platschef') return;
+    if (!isLoggedIn || !inRequestsHub || (userRole !== 'admin' && userRole !== 'platschef')) return;
 
     let active = true;
+    setApplicationsLoading(true);
     setApplicationsLoadError(false);
     const filters = applicationsFilter === 'all' ? undefined : { status: applicationsFilter };
     void getApplications(filters).then(rows => {
@@ -1740,9 +1745,9 @@ const AdminPage: React.FC = () => {
         setApplications([]);
         setApplicationsLoadError(true);
       }
-    });
+    }).finally(() => { if (active) setApplicationsLoading(false); });
     return () => { active = false; };
-  }, [userRole, applicationsFilter]);
+  }, [isLoggedIn, inRequestsHub, userRole, applicationsFilter]);
 
   // Redirect employees and platschef away from restricted views
   useEffect(() => {
@@ -3076,35 +3081,44 @@ const AdminPage: React.FC = () => {
 
   const goToAdmin = (view: AdminView, subTab?: StaffanstorpSubTab) => {
     if (subTab) setStaffanstorpSubTab(subTab);
+    if (view === 'applications' || view === 'booking-requests' || view === 'other-requests') setSelectedApplication(null);
     setCurrentView(view);
     window.scrollTo(0, 0);
   };
+
+  const requestCounts = badges.requests;
+  const bookingPending = requestCounts?.boarding != null && requestCounts.portal != null
+    ? requestCounts.boarding + requestCounts.portal : null;
+  const totalPending = requestCounts?.daycare != null && requestCounts.other != null && bookingPending !== null
+    ? requestCounts.daycare + bookingPending + requestCounts.other : null;
+
+  const requestTabs = [
+    { id: 'daycare', title: 'Dagis', view: 'applications', pending: requestCounts?.daycare },
+    { id: 'boarding', title: 'Pensionat och enstaka', view: 'booking-requests', pending: bookingPending },
+    { id: 'other', title: 'Övrigt', view: 'other-requests', pending: requestCounts?.other },
+  ] as const;
 
   const renderDashboard = () => {
     type Item = { label: string; detail?: string; view: AdminView; subTab?: StaffanstorpSubTab; count?: number; countLabel?: string };
     type Group = { title: string; items: Item[] };
     const groups: Group[] = [
       { title: 'Daglig drift', items: [
-        { label: 'Idag · incheckning', detail: 'Dagens hundar, in- och utcheckning', view: 'today' },
         { label: 'Hundar', detail: dogsStatus === 'ready' ? `${dogs.length} registrerade` : 'Hundregistret', view: 'dogs' },
         { label: 'Meddelanden', detail: 'Samtal med kunder', view: 'admin-messages', count: badges.unreadMessages || undefined, countLabel: 'olästa' },
         { label: 'Möten', detail: 'Kundmöten och besök', view: 'meetings' },
       ] },
       { title: 'Planering', items: [
-        ...(manager ? [{ label: 'Veckoschema', detail: 'Dagis: heltid, deltid och dagstotaler', view: 'staffanstorp-hub', subTab: 'daycare-week' } as const] : []),
+        { label: 'Veckoschema', detail: 'Dagis: heltid, deltid och dagstotaler', view: 'staffanstorp-hub', subTab: 'daycare-week' },
         { label: 'Boxplanering', detail: 'Fördela hundar i boxar', view: 'staffanstorp-hub', subTab: 'planning' },
         { label: 'Intern kalender', detail: 'Veckovy och planeringshistorik', view: 'staffanstorp-hub', subTab: 'calendar' },
         { label: 'Pensionat', detail: 'Pågående och kommande vistelser i admin', view: 'staffanstorp-hub', subTab: 'boarding' },
         ...(manager ? [
           { label: 'Google · Kalendrar', detail: 'Visa pensionat och hunddagis i Google Kalender', view: 'staffanstorp-hub', subTab: 'google-boarding' } as const,
-          { label: 'Stängda dagar', detail: 'Helgdagar och egna stängningar', view: 'closures' } as const,
-          { label: 'Kapacitet', detail: 'Gränser för antal hundar per dag', view: 'capacity' } as const,
         ] : []),
       ] },
       ...(manager ? [{ title: 'Kunder och förfrågningar', items: [
         { label: 'Kunder', detail: 'Konton, hundar och kundportal', view: 'customers' },
-        { label: 'Bokningsförfrågningar', detail: 'Pensionat och enstaka dagar', view: 'booking-requests', count: badges.pendingBookings || undefined },
-        { label: 'Dagisansökningar', detail: 'Nya kunder och kö', view: 'applications' },
+        { label: 'Förfrågningar', detail: 'Dagis, pensionat, enstaka dagar och övrigt', view: 'applications', count: totalPending || undefined },
         ...(userRole === 'admin' ? [{ label: 'Kontrakt', detail: 'Skapa dagiskontrakt som PDF', view: 'contracts' } as const] : []),
       ] } satisfies Group] : []),
       { title: 'Personal', items: manager ? [
@@ -3112,39 +3126,79 @@ const AdminPage: React.FC = () => {
         { label: 'Frånvaro', view: 'staff-absences', count: staffAbsences.filter(a => a.status === 'pending').length || undefined },
         { label: 'Arbetade timmar', view: 'staff-hours' },
       ] : [{ label: 'Mitt schema', view: 'my-schedule' }] },
-      ...(manager ? [{ title: 'Ekonomi och inställningar', items: [
+    ];
+    const secondaryGroups: Group[] = manager ? [
+      { title: 'Ekonomi och statistik', items: [
         { label: 'Ekonomi', detail: 'Månadskostnad per kund', view: 'economy' },
         { label: 'Kundstatistik', view: 'customer-stats' },
         ...(userRole === 'admin' ? [{ label: 'Statistik och inkomst', view: 'statistics' } as const] : []),
+      ] },
+      { title: 'Inställningar och regler', items: [
         { label: 'Inställningar', detail: 'Boxar och ytor', view: 'settings' },
-      ] } satisfies Group] : []),
-    ];
+        { label: 'Stängda dagar', detail: 'Helgdagar och egna stängningar', view: 'closures' },
+        { label: 'Kapacitet', detail: 'Gränser för antal hundar per dag', view: 'capacity' },
+      ] },
+    ] : [];
+    const renderGroup = (group: Group) => (
+      <section key={group.title} aria-label={group.title} className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <h2 className="border-b border-gray-100 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-900">{group.title}</h2>
+        <ul className="divide-y divide-gray-100">
+          {group.items.map(item => (
+            <li key={item.subTab ?? item.view}>
+              <button type="button" onClick={() => goToAdmin(item.view, item.subTab)}
+                className="flex min-h-[3rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
+                  {item.detail && <span className="mt-0.5 block text-xs text-slate-600">{item.detail}</span>}
+                </span>
+                {item.count != null && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{item.count} {item.countLabel ?? 'väntar'}</span>}
+                <span aria-hidden="true" className="text-lg text-slate-500">›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
 
     return (
       <div className="space-y-5">
-        <p className="text-sm text-gray-700">Öppna dagens arbete eller välj ett område nedan.</p>
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          {groups.map(group => (
-            <section key={group.title} aria-label={group.title} className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-              <h2 className="border-b border-gray-100 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-900">{group.title}</h2>
-              <ul className="divide-y divide-gray-100">
-                {group.items.map(item => (
-                  <li key={item.subTab ?? item.view}>
-                    <button type="button" onClick={() => goToAdmin(item.view, item.subTab)}
-                      className="flex min-h-[3rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700">
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
-                        {item.detail && <span className="mt-0.5 block text-xs text-slate-600">{item.detail}</span>}
-                      </span>
-                      {item.count != null && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{item.count} {item.countLabel ?? 'väntar'}</span>}
-                      <span aria-hidden="true" className="text-lg text-slate-500">›</span>
+        <section aria-labelledby="admin-work-title" className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+          <h2 id="admin-work-title" className="mb-3 text-lg font-bold text-slate-900">Att göra</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <button type="button" onClick={() => goToAdmin('today')} className="rounded-lg border border-blue-200 bg-white p-3 text-left hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+              <strong className="block">Dagens in- och utcheckning</strong>
+              <span className="text-sm text-slate-600">{badges.attendance
+                ? `${badges.attendance.here} på plats · ${badges.attendance.left} utcheckade`
+                : 'Öppna dagens lista'}</span>
+            </button>
+            {manager && (
+              <div className="rounded-lg border border-blue-200 bg-white p-3">
+                <strong className="block">Förfrågningar att hantera</strong>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {requestTabs.map(item => (
+                    <button key={item.id} type="button" onClick={() => goToAdmin(item.view)}
+                      className="rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+                      {item.title}{item.pending != null && ` · ${item.pending}`}
                     </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {manager && badges.nextMeeting && (
+              <button type="button" onClick={() => goToAdmin('meetings')} className="rounded-lg border border-blue-200 bg-white p-3 text-left hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+                <strong className="block">Nästa bokade möte</strong>
+                <span className="text-sm text-slate-600">{formatPlanningDate(badges.nextMeeting.date)} kl. {formatTime(badges.nextMeeting.time)}{badges.nextMeeting.dog_name && ` · ${badges.nextMeeting.dog_name}`}</span>
+              </button>
+            )}
+          </div>
+        </section>
+        <div className="grid items-start gap-4 lg:grid-cols-2">{groups.map(renderGroup)}</div>
+        {secondaryGroups.length > 0 && (
+          <details className="rounded-xl border border-gray-200 bg-white p-3">
+            <summary className="cursor-pointer rounded text-sm font-semibold text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Fler verktyg: ekonomi, statistik och inställningar</summary>
+            <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">{secondaryGroups.map(renderGroup)}</div>
+          </details>
+        )}
       </div>
     );
   };
@@ -4266,7 +4320,7 @@ const AdminPage: React.FC = () => {
       <div className="flex bg-white rounded-2xl shadow p-1 gap-1 overflow-x-auto">
         {([
           ['planning', 'Boxplanering'],
-          ...((userRole === 'admin' || userRole === 'platschef') ? [['daycare-week', 'Veckoschema']] as const : []),
+          ['daycare-week', 'Veckoschema'],
           ['calendar', 'Intern kalender'],
           ['boarding', 'Pensionat'],
           ...(manager ? [['google-boarding', 'Google · Kalendrar']] as const : []),
@@ -4286,11 +4340,11 @@ const AdminPage: React.FC = () => {
       </div>
       <div>
         {staffanstorpSubTab === 'planning' && renderPlanningStaffanstorp()}
-        {staffanstorpSubTab === 'daycare-week' && (currentUser?.id || !supabase) && (userRole === 'admin' || userRole === 'platschef') && (
-          <DaycareWeekTab key={currentUser?.id ?? 'local'} storageScope={currentUser?.id ?? 'local'}
-            registeredDogs={dogs.flatMap(d => d.isActive !== false &&
+        {staffanstorpSubTab === 'daycare-week' && (currentUser?.id || !supabase) && (
+          <DaycareWeekTab key={currentUser?.id ?? 'local'} storageScope={currentUser?.id ?? 'local'} canEdit={manager}
+            registeredDogs={manager ? dogs.flatMap(d => d.isActive !== false &&
               (d.type === 'fulltime' || d.type === 'parttime-2' || d.type === 'parttime-3')
-              ? [{ id: d.id, name: d.name, plan: d.type }] : [])}
+              ? [{ id: d.id, name: d.name, plan: d.type }] : []) : []}
           />
         )}
         {staffanstorpSubTab === 'calendar' && renderCalendarStaffanstorp()}
@@ -5228,6 +5282,7 @@ const AdminPage: React.FC = () => {
       }
       const updatedApplications = await getApplications(filters);
       setApplications(updatedApplications);
+      setBadgeRefresh(n => n + 1);
 
       // Close selected application
       setSelectedApplication(null);
@@ -5250,6 +5305,7 @@ const AdminPage: React.FC = () => {
     if (applicationsFilter !== 'all') filters.status = applicationsFilter;
     setApplications(await getApplications(filters));
     setApplicationsLoadError(false);
+    setBadgeRefresh(n => n + 1);
   };
 
   const handleUpdateApplicationStatus = async (application: Application, newStatus: Application['status']) => {
@@ -5424,12 +5480,13 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const renderApplications = () => {
+  const renderApplications = (section: RequestSection) => {
     if (userRole !== 'admin' && userRole !== 'platschef') {
       return renderDashboard();
     }
 
-    const filteredApplications = applications;
+    const filteredApplications = applications.filter(application => webRequestSection(application.service_type) === section);
+    const title = section === 'daycare' ? 'Dagisansökningar' : section === 'boarding' ? 'Pensionat och enstaka dagar från webben' : 'Övriga webbärenden';
 
     const getStatusBadge = (status: Application['status']) => {
       const badges: Record<Application['status'], { text: string; color: string }> = {
@@ -5494,6 +5551,8 @@ const AdminPage: React.FC = () => {
       </div>
     );
 
+    if (applicationsLoading) return <p role="status" className="text-sm text-slate-600">Läser webbärenden…</p>;
+
     if (applicationsLoadError) {
       return (
         <div role="alert" className="rounded border border-red-300 bg-red-50 p-4">
@@ -5509,7 +5568,7 @@ const AdminPage: React.FC = () => {
     return (
       <div className="space-y-3 sm:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
-          <h2 className="text-lg sm:text-xl font-bold text-gray-900">Ansökningar{!applicationsLoadError && ` (${filteredApplications.length})`}</h2>
+          <h2 className="text-lg sm:text-xl font-bold text-gray-900">{title} ({filteredApplications.length})</h2>
 
           {/* Filters */}
           <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 w-full sm:w-auto">
@@ -6816,6 +6875,33 @@ const AdminPage: React.FC = () => {
     );
   };
 
+  const renderRequests = (section: RequestSection) => {
+    if (!manager) return renderDashboard();
+    return (
+      <div className="space-y-4">
+        <nav aria-label="Typer av förfrågningar" className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2">
+          {requestTabs.map(item => (
+            <button key={item.id} type="button" aria-current={section === item.id ? 'page' : undefined}
+              onClick={() => goToAdmin(item.view)}
+              className={`min-h-[2.75rem] rounded-lg px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 ${section === item.id ? 'bg-blue-100 text-blue-900' : 'text-slate-700 hover:bg-gray-100'}`}>
+              {item.title}{item.pending != null && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 text-xs text-slate-700">{item.pending} väntar</span>}
+            </button>
+          ))}
+        </nav>
+        {section === 'boarding' && (
+          <section aria-label="Kundportalen" className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4">
+            <p className="mb-2 text-sm font-semibold text-slate-700">Kundportalen</p>
+            <BookingRequestsTab />
+          </section>
+        )}
+        <section aria-label="Webbformuläret" className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4">
+          <p className="mb-2 text-sm font-semibold text-slate-700">Webbformuläret</p>
+          {renderApplications(section)}
+        </section>
+      </div>
+    );
+  };
+
   const renderContent = () => {
     // Redirect platschef away from contracts and statistics
     if (userRole === 'platschef' && (currentView === 'contracts' || currentView === 'statistics')) {
@@ -6838,7 +6924,9 @@ const AdminPage: React.FC = () => {
       case 'settings':
         return (userRole === 'admin' || userRole === 'platschef') ? renderSettings() : renderDashboard();
       case 'applications':
-        return (userRole === 'admin' || userRole === 'platschef') ? renderApplications() : renderDashboard();
+        return renderRequests('daycare');
+      case 'other-requests':
+        return renderRequests('other');
       case 'meetings':
         return renderMeetings();
       case 'staff-schedules':
@@ -6854,7 +6942,7 @@ const AdminPage: React.FC = () => {
       case 'customers':
         return (userRole === 'admin' || userRole === 'platschef') ? <CustomersTab /> : renderDashboard();
       case 'booking-requests':
-        return (userRole === 'admin' || userRole === 'platschef') ? <BookingRequestsTab /> : renderDashboard();
+        return renderRequests('boarding');
       case 'admin-messages':
         return <MessagesAdminTab />;
       case 'customer-stats':
@@ -7251,32 +7339,21 @@ const AdminPage: React.FC = () => {
     </form>
   );
 
-  // Get today's meetings for admin and platschef
-  const getTodaysMeetings = () => {
-    if (userRole !== 'admin' && userRole !== 'platschef') return [];
-    const today = new Date().toISOString().split('T')[0];
-    return meetings
-      .filter(m => m.date === today)
-      .sort((a, b) => a.time.localeCompare(b.time));
-  };
-
-  const todaysMeetings = getTodaysMeetings();
-
   const viewTitles: Record<AdminView, string> = {
     dashboard: 'Clever Dog · Översikt', dogs: 'Hundar', contracts: 'Kontrakt',
     'planning-staffanstorp': 'Boxplanering', 'boarding-staffanstorp': 'Pensionat', 'calendar-staffanstorp': 'Kalender',
-    statistics: 'Statistik och inkomst', settings: 'Inställningar', applications: 'Dagisansökningar', meetings: 'Möten',
+    statistics: 'Statistik och inkomst', settings: 'Inställningar', applications: 'Förfrågningar', meetings: 'Möten',
     'staff-schedules': 'Personalschema', 'staff-absences': 'Frånvaro', 'staff-hours': 'Arbetade timmar',
-    'my-schedule': 'Mitt schema', 'my-absences': 'Min frånvaro', customers: 'Kunder', 'booking-requests': 'Bokningsförfrågningar',
+    'my-schedule': 'Mitt schema', 'my-absences': 'Min frånvaro', customers: 'Kunder', 'booking-requests': 'Förfrågningar', 'other-requests': 'Förfrågningar',
     'admin-messages': 'Meddelanden', 'customer-stats': 'Kundstatistik', today: 'Idag · incheckning', economy: 'Ekonomi',
     'staffanstorp-hub': 'Planering', closures: 'Stängda dagar', capacity: 'Kapacitet',
   };
   const shortcuts: { label: string; view: AdminView; subTab?: StaffanstorpSubTab; count?: number }[] = [
     { label: 'Översikt', view: 'dashboard' },
     { label: 'Idag', view: 'today' },
-    { label: 'Planering', view: 'staffanstorp-hub', subTab: manager ? 'daycare-week' : 'planning' },
+    { label: 'Planering', view: 'staffanstorp-hub', subTab: 'daycare-week' },
     ...(manager ? [
-      { label: 'Förfrågningar', view: 'booking-requests', count: badges.pendingBookings || undefined } as const,
+      { label: 'Förfrågningar', view: 'applications', count: totalPending || undefined } as const,
       { label: 'Kunder', view: 'customers' } as const,
     ] : [{ label: 'Mitt schema', view: 'my-schedule' } as const]),
   ];
@@ -7284,39 +7361,6 @@ const AdminPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-100 p-2 sm:p-4 lg:p-6">
       <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6">
-        {/* Today's Meetings Banner - Only for admin and platschef */}
-        {(userRole === 'admin' || userRole === 'platschef') && todaysMeetings.length > 0 && (
-          <div className="bg-orange-100 border-2 border-orange-400 rounded-lg p-4 mb-4 shadow-md">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="bg-orange-500 text-white rounded-full p-2">
-                  <FaCalendarAlt className="text-xl" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-orange-900 text-lg">
-                    Du har {todaysMeetings.length} {todaysMeetings.length === 1 ? 'möte' : 'möten'} idag
-                  </h3>
-                  <div className="text-sm text-orange-800 mt-1">
-                    {todaysMeetings.map((meeting, idx) => (
-                      <span key={meeting.id}>
-                        {formatTime(meeting.time)} - {meeting.name}
-                        {meeting.dogName && ` (${meeting.dogName})`}
-                        {idx < todaysMeetings.length - 1 ? ' • ' : ''}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setCurrentView('meetings')}
-                className="px-4 py-2 bg-orange-500 text-white rounded-md hover:bg-orange-600 transition-colors font-medium flex items-center gap-2"
-              >
-                Visa alla möten
-              </button>
-            </div>
-          </div>
-        )}
-
         <header className="sticky top-0 z-30 mb-4 rounded-b-xl border border-gray-200 bg-white px-3 py-2 shadow-sm sm:px-5 sm:py-3">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <h1 className="min-w-0 text-lg font-bold leading-tight text-slate-900 sm:text-2xl">{viewTitles[currentView]}</h1>
@@ -7325,14 +7369,17 @@ const AdminPage: React.FC = () => {
             </button>
           </div>
           <nav aria-label="Snabbnavigation" className="mt-1 flex flex-wrap gap-1">
-            {shortcuts.map(item => (
+            {shortcuts.map(item => {
+              const active = item.view === currentView || (item.view === 'applications' && inRequestsHub);
+              return (
               <button key={item.view} type="button"
-                aria-current={currentView === item.view ? 'page' : undefined}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => goToAdmin(item.view, item.subTab)}
-                className={`inline-flex min-h-[2.75rem] items-center gap-1 rounded-lg px-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 sm:px-3 ${currentView === item.view ? 'bg-blue-100 text-blue-900' : 'text-slate-700 hover:bg-gray-100'}`}>
+                className={`inline-flex min-h-[2.75rem] items-center gap-1 rounded-lg px-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 sm:px-3 ${active ? 'bg-blue-100 text-blue-900' : 'text-slate-700 hover:bg-gray-100'}`}>
                 {item.label}{item.count != null && <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-900">{item.count}</span>}
               </button>
-            ))}
+              );
+            })}
           </nav>
         </header>
 

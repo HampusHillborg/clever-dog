@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      daycare_week_plan: {
+        Row: { id: number; entries: Json; revision: number; updated_at: string }
+        Insert: { id?: number; entries?: Json; revision?: number; updated_at?: string }
+        Update: { id?: number; entries?: Json; revision?: number; updated_at?: string }
+        Relationships: []
+      }
       admin_users: {
         Row: {
           created_at: string | null
@@ -1106,6 +1112,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      save_daycare_week_plan: {
+        Args: { p_expected_revision: number; p_entries: Json }
+        Returns: { revision: number; updated_at: string }[]
+      }
       booked_dogs_on_date: {
         Args: { p_date: string }
         Returns: number

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countByWeekday, importWeekRows, normalizeDays, rowStatus, weekOverviewText } from '../src/lib/daycareWeek.ts';
+import { addMissingLocalRows, countByWeekday, importWeekRows, normalizeDays, rowStatus, weekOverviewText } from '../src/lib/daycareWeek.ts';
 
 const seq = () => { let i=0; return () => 'draft-' + ++i; };
 test('imports full-time proposals but never invents part-time days', () => {
@@ -10,7 +10,7 @@ test('imports full-time proposals but never invents part-time days', () => {
     ['fulltime',[0,1,2,3,4]], ['parttime',[]], ['parttime-2',[]],
   ]);
   assert.deepEqual(countByWeekday(rows), [1,1,1,1,1]);
-  assert.equal(rowStatus(rows[1]), 'Oplanerad');
+  assert.equal(rowStatus(rows[1]), 'Saknar dagar');
 });
 test('preserves imported drafts, flags malformed rows and handles duplicate names', () => {
   const first = importWeekRows('Voff;Heltid', [], seq()).rows;
@@ -33,4 +33,16 @@ test('copies table with totals and neutralizes spreadsheet formulas in names', (
   const text = weekOverviewText([{id:'fake', name:'=1+1', plan:'parttime-2', days:[2,3]}]);
   assert.match(text, /^'=1\+1\tDeltid 2 dagar/m);
   assert.match(text, /Planerade hundar per dag\t\t0\t0\t1\t1\t0/);
+});
+
+test('recovering a local draft never overrides existing name, ID, or linked dog', () => {
+  const shared = [{ id: 'one', name: 'Koda', dogId: 'dog', plan: 'fulltime', days: [0] }];
+  const local = [
+    { ...shared[0], days: [1] },
+    { ...shared[0], id: 'two', name: 'Other' },
+    { id: 'one', name: 'Changed', plan: 'parttime', days: [] },
+    { id: 'three', name: ' KODA ', plan: 'parttime', days: [] },
+    { id: 'four', name: 'Tage', plan: 'parttime', days: [] },
+  ];
+  assert.deepEqual(addMissingLocalRows(shared, local), [shared[0], local[4]]);
 });
