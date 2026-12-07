@@ -1,3 +1,4 @@
+import { uploadChatAttachment } from './chatImageAttachment';
 import { supabase } from './supabase';
 
 // Use the same types as AdminPage
@@ -1765,16 +1766,9 @@ export const sendStaffMessage = async (params: { customer_id: string; dog_id?: s
     .from('employees').select('name').eq('id', session.user.id).maybeSingle();
   const sender_name = emp?.name ?? null;
 
-  let image_url: string | null = null;
-  if (params.file) {
-    const f = params.file;
-    const ext = (f.name.split('.').pop() ?? 'jpg').toLowerCase();
-    const path = `${params.customer_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error: upErr } = await supabase.storage.from('chat-images').upload(path, f, { upsert: false });
-    if (upErr) throw upErr;
-    const { data: pub } = supabase.storage.from('chat-images').getPublicUrl(path);
-    image_url = pub.publicUrl;
-  }
+  const image_url = params.file
+    ? await uploadChatAttachment(session.user.id, params.customer_id, params.file)
+    : null;
 
   const body = params.body.trim();
   if (!body && !image_url) throw new Error('Skriv något eller bifoga en bild');

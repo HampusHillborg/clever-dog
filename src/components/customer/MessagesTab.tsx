@@ -1,3 +1,4 @@
+import ChatAttachmentImage from '../ChatAttachmentImage';
 import { useEffect, useRef, useState } from 'react';
 import { FaPaperPlane, FaCommentDots, FaCheck, FaImage, FaTimes } from 'react-icons/fa';
 import { supabase } from '../../lib/supabase';
@@ -295,14 +296,7 @@ export default function MessagesTab({ dog }: { dog: Dog }) {
                       }`}
                     >
                       {m.image_url && (
-                        <a href={m.image_url} target="_blank" rel="noreferrer">
-                          <img
-                            src={m.image_url}
-                            alt="Bifogad bild"
-                            className="rounded-xl max-h-64 w-full object-cover"
-                            loading="lazy"
-                          />
-                        </a>
+                        <ChatAttachmentImage attachment={m.image_url} className="rounded-xl max-h-64 w-full object-cover" />
                       )}
                       {m.body && (
                         <p className={`text-sm whitespace-pre-wrap leading-relaxed ${m.image_url ? 'px-2.5 py-1.5' : ''}`}>{m.body}</p>

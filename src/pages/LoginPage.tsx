@@ -14,9 +14,11 @@ export default function LoginPage() {
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recoveryInfo, setRecoveryInfo] = useState('');
   const navigate = useNavigate();
+  const canSubmit = !loading && email.trim().length > 0 && (recoveryMode || password.length > 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSubmit) return;
     setError('');
     setLoading(true);
     setRecoveryInfo('');
@@ -138,7 +140,7 @@ export default function LoginPage() {
           </button>
           <button
             type="submit"
-            disabled={loading || !email || !password}
+            disabled={!canSubmit}
             className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-orange-600 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-card hover:shadow-pop"
           >
             {loading ? 'Vänta…' : recoveryMode ? 'Begär återställningslänk' : 'Logga in'}

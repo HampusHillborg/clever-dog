@@ -1,3 +1,4 @@
+import { uploadChatAttachment } from './chatImageAttachment';
 import { supabase } from './supabase';
 import type { Database } from './database.types';
 import { todayLocalIso } from './localDate';
@@ -154,19 +155,6 @@ export const getChatThreadMemberCount = async (): Promise<number> => {
   return (data ?? []).length;
 };
 
-// Ladda upp en chattbild till chat-images-bucketen och returnera publik URL.
-export const uploadChatImage = async (ownerKey: string, file: File): Promise<string> => {
-  if (!supabase) throw new Error('Supabase ej konfigurerad');
-  if (file.size > MAX_PHOTO_SIZE) throw new Error('Max filstorlek 5 MB');
-  if (!ALLOWED_PHOTO_TYPES.includes(file.type)) throw new Error('Endast JPG, PNG eller WEBP');
-  const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase();
-  const path = `${ownerKey}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error: upErr } = await supabase.storage.from('chat-images').upload(path, file, { upsert: false });
-  if (upErr) throw upErr;
-  const { data: pub } = supabase.storage.from('chat-images').getPublicUrl(path);
-  return pub.publicUrl;
-};
-
 export const sendMessage = async (
   params: { dog_id?: string | null; body: string; file?: File | null },
 ): Promise<Message> => {
@@ -178,7 +166,7 @@ export const sendMessage = async (
   if (!cust) throw new Error('Ingen kund-koppling');
 
   let image_url: string | null = null;
-  if (params.file) image_url = await uploadChatImage(cust.id, params.file);
+  if (params.file) image_url = await uploadChatAttachment(session.user.id, cust.id, params.file);
 
   const body = params.body.trim();
   if (!body && !image_url) throw new Error('Skriv något eller bifoga en bild');

@@ -1,3 +1,4 @@
+import ChatAttachmentImage from '../ChatAttachmentImage';
 import { useEffect, useRef, useState } from 'react';
 import { FaImage, FaTimes } from 'react-icons/fa';
 import { getAllMessageThreads, sendStaffMessage } from '../../lib/database';
@@ -238,9 +239,7 @@ export default function MessagesAdminTab() {
 
                             <div className={`rounded-2xl ${m.image_url ? 'p-1.5' : 'px-4 py-2'} ${isStaff ? 'bg-primary text-white' : 'bg-gray-100'}`}>
                               {m.image_url && (
-                                <a href={m.image_url} target="_blank" rel="noreferrer">
-                                  <img src={m.image_url} alt="Bifogad bild" className="rounded-xl max-h-64 max-w-[260px] object-cover" loading="lazy" />
-                                </a>
+                                <ChatAttachmentImage attachment={m.image_url} className="rounded-xl max-h-64 max-w-[260px] object-cover" />
                               )}
                               {m.body && <p className={`text-sm whitespace-pre-wrap ${m.image_url ? 'px-2.5 pt-1.5' : ''}`}>{m.body}</p>}
                               <p className={`text-xs opacity-60 mt-1 ${m.image_url ? 'px-2.5 pb-1' : ''}`}>
