@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FaSignOutAlt, FaFilePdf, FaLock, FaCalendarAlt, FaDog, FaPlus, FaEdit, FaTrash, FaInfoCircle, FaChartBar, FaFilter, FaCopy, FaTimes, FaBars, FaClock, FaUsers, FaInbox, FaEnvelope } from 'react-icons/fa';
+import { FaSignOutAlt, FaFilePdf, FaLock, FaCalendarAlt, FaDog, FaPlus, FaEdit, FaTrash, FaInfoCircle, FaChartBar, FaFilter, FaCopy, FaTimes, FaClock } from 'react-icons/fa';
 import html2pdf from 'html2pdf.js';
 import dogLogo from '../assets/images/logos/Logo.png';
 import {
@@ -56,6 +56,7 @@ import TodayAttendanceTab from './admin/TodayAttendanceTab';
 import EconomyTab from './admin/EconomyTab';
 import ClosuresAdminTab from './admin/ClosuresAdminTab';
 import CapacityTab from './admin/CapacityTab';
+import BoardingGoogleCalendar from './admin/BoardingGoogleCalendar';
 import DaycareWeekTab from './admin/DaycareWeekTab';
 import StaffSchedulingTab from './admin/scheduling/StaffSchedulingTab';
 import OwnerInput from './admin/OwnerInput';
@@ -167,7 +168,7 @@ interface DogStatistics {
 }
 
 type AdminView = 'dashboard' | 'contracts' | 'planning-staffanstorp' | 'dogs' | 'boarding-staffanstorp' | 'calendar-staffanstorp' | 'statistics' | 'settings' | 'applications' | 'meetings' | 'staff-schedules' | 'staff-absences' | 'staff-hours' | 'my-schedule' | 'my-absences' | 'customers' | 'booking-requests' | 'admin-messages' | 'customer-stats' | 'today' | 'economy' | 'staffanstorp-hub' | 'closures' | 'capacity';
-type StaffanstorpSubTab = 'planning' | 'daycare-week' | 'calendar' | 'boarding';
+type StaffanstorpSubTab = 'planning' | 'daycare-week' | 'calendar' | 'boarding' | 'google-boarding';
 
 type UserRole = 'admin' | 'employee' | 'platschef';
 
@@ -206,7 +207,6 @@ const AdminPage: React.FC = () => {
   const [currentView, setCurrentView] = useState<AdminView>('dashboard');
   const [staffanstorpSubTab, setStaffanstorpSubTab] = useState<StaffanstorpSubTab>('planning');
   const badges = useAdminBadges(isLoggedIn);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [contracts] = useState<ContractData[]>([]);
   const [dogs, setDogs] = useState<Dog[]>([]);
   const [dogsStatus, setDogsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -3092,487 +3092,78 @@ const AdminPage: React.FC = () => {
     );
   }
 
+  const manager = userRole === 'admin' || userRole === 'platschef';
+
+  const goToAdmin = (view: AdminView, subTab?: StaffanstorpSubTab) => {
+    if (subTab) setStaffanstorpSubTab(subTab);
+    setCurrentView(view);
+    window.scrollTo(0, 0);
+  };
+
   const renderDashboard = () => {
-    // Dashboard access control
-    // Employees can now see the dashboard but individual tiles might be filtered below
-    /*
-    if (userRole === 'employee') {
-      return renderMeetings();
-    }
-    */
+    type Item = { label: string; detail?: string; view: AdminView; subTab?: StaffanstorpSubTab; count?: number; countLabel?: string };
+    type Group = { title: string; items: Item[] };
+    const groups: Group[] = [
+      { title: 'Daglig drift', items: [
+        { label: 'Idag · incheckning', detail: 'Dagens hundar, in- och utcheckning', view: 'today' },
+        { label: 'Hundar', detail: dogsStatus === 'ready' ? `${dogs.length} registrerade` : 'Hundregistret', view: 'dogs' },
+        { label: 'Meddelanden', detail: 'Samtal med kunder', view: 'admin-messages', count: badges.unreadMessages || undefined, countLabel: 'olästa' },
+        { label: 'Möten', detail: 'Kundmöten och besök', view: 'meetings' },
+      ] },
+      { title: 'Planering · Staffanstorp', items: [
+        ...(manager ? [{ label: 'Veckoschema', detail: 'Dagis: heltid, deltid och dagstotaler', view: 'staffanstorp-hub', subTab: 'daycare-week' } as const] : []),
+        { label: 'Boxplanering', detail: 'Fördela hundar i boxar', view: 'staffanstorp-hub', subTab: 'planning' },
+        { label: 'Intern kalender', detail: 'Veckovy och planeringshistorik', view: 'staffanstorp-hub', subTab: 'calendar' },
+        { label: 'Pensionat', detail: 'Pågående och kommande vistelser i admin', view: 'staffanstorp-hub', subTab: 'boarding' },
+        ...(manager ? [
+          { label: 'Google · Pensionat', detail: 'Visa den befintliga pensionatskalendern', view: 'staffanstorp-hub', subTab: 'google-boarding' } as const,
+          { label: 'Stängda dagar', detail: 'Helgdagar och egna stängningar', view: 'closures' } as const,
+          { label: 'Kapacitet', detail: 'Gränser för antal hundar per dag', view: 'capacity' } as const,
+        ] : []),
+      ] },
+      ...(manager ? [{ title: 'Kunder och förfrågningar', items: [
+        { label: 'Kunder', detail: 'Konton, hundar och kundportal', view: 'customers' },
+        { label: 'Bokningsförfrågningar', detail: 'Pensionat och enstaka dagar', view: 'booking-requests', count: badges.pendingBookings || undefined },
+        { label: 'Dagisansökningar', detail: 'Nya kunder och kö', view: 'applications' },
+        ...(userRole === 'admin' ? [{ label: 'Kontrakt', detail: 'Skapa dagiskontrakt som PDF', view: 'contracts' } as const] : []),
+      ] } satisfies Group] : []),
+      { title: 'Personal', items: manager ? [
+        { label: 'Personalschema', view: 'staff-schedules' },
+        { label: 'Frånvaro', view: 'staff-absences', count: staffAbsences.filter(a => a.status === 'pending').length || undefined },
+        { label: 'Arbetade timmar', view: 'staff-hours' },
+      ] : [{ label: 'Mitt schema', view: 'my-schedule' }] },
+      ...(manager ? [{ title: 'Ekonomi och inställningar', items: [
+        { label: 'Ekonomi', detail: 'Månadskostnad per kund', view: 'economy' },
+        { label: 'Kundstatistik', view: 'customer-stats' },
+        ...(userRole === 'admin' ? [{ label: 'Statistik och inkomst', view: 'statistics' } as const] : []),
+        { label: 'Inställningar', detail: 'Boxar och ytor', view: 'settings' },
+      ] } satisfies Group] : []),
+    ];
 
     return (
-      <div className="space-y-4 sm:space-y-8">
-        {/* Header */}
-        <div className="text-center px-2">
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Välkommen till CleverDog Admin</h2>
-          <p className="text-sm sm:text-base text-gray-600">Hantera hundar, planering och pensionat</p>
-        </div>
-
-        {/* Main Categories */}
-        <div className="space-y-4 sm:space-y-8">
-          {/* Hundar & Kontrakt */}
-          <div>
-            <h3 className="text-lg sm:text-xl font-semibold text-gray-800 mb-3 sm:mb-4 flex items-center px-2">
-              <FaDog className="mr-2 text-blue-600" />
-              Hundar & Kontrakt
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 px-2">
-              <div
-                onClick={() => setCurrentView('dogs')}
-                className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-blue-200 active:scale-95 sm:hover:scale-105"
-              >
-                <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-blue-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                  <FaDog className="text-blue-600 text-xl sm:text-2xl" />
-                </div>
-                <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Hundar</h4>
-                <p className="text-center text-gray-600 text-xs sm:text-sm">Hantera hundregister och information</p>
-                <div className="mt-2 sm:mt-3 text-center">
-                  <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
-                    {dogs.length} hundar registrerade
-                  </span>
-                </div>
-              </div>
-
-              {userRole === 'admin' && (
-                <div
-                  onClick={() => setCurrentView('contracts')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-green-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-green-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaFilePdf className="text-green-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Kontrakt</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Skapa och hantera dagiskontrakt</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full">
-                      PDF-generator
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Kundportal */}
-          <div>
-            <h3 className="text-lg sm:text-xl font-semibold text-gray-800 mb-3 sm:mb-4 flex items-center px-2">
-              <FaUsers className="mr-2 text-teal-600" />
-              Kundportal
-              <span className="ml-2 text-xs bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">Nytt</span>
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 px-2">
-              {(userRole === 'admin' || userRole === 'platschef') && (
-                <div
-                  onClick={() => setCurrentView('customers')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-teal-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-teal-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaUsers className="text-teal-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Kunder</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Skapa kundkonton, koppla hundar, skicka invites</p>
-                </div>
-              )}
-
-              <div
-                onClick={() => setCurrentView('today')}
-                className="relative bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-green-200 active:scale-95 sm:hover:scale-105"
-              >
-                <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-green-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                  <FaDog className="text-green-600 text-xl sm:text-2xl" />
-                </div>
-                <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Idag · Incheckning</h4>
-                <p className="text-center text-gray-600 text-xs sm:text-sm">Checka in/ut dagens hundar</p>
-              </div>
-
-              {(userRole === 'admin' || userRole === 'platschef') && (
-                <div
-                  onClick={() => setCurrentView('economy')}
-                  className="relative bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-emerald-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-emerald-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaChartBar className="text-emerald-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Ekonomi</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Månadskostnad per kund</p>
-                </div>
-              )}
-
-              {(userRole === 'admin' || userRole === 'platschef') && (
-                <div
-                  onClick={() => setCurrentView('closures')}
-                  className="relative bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-rose-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-rose-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaCalendarAlt className="text-rose-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Stängda dagar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Semestrar &amp; egna stängningar</p>
-                </div>
-              )}
-
-              {(userRole === 'admin' || userRole === 'platschef') && (
-                <div
-                  onClick={() => setCurrentView('capacity')}
-                  className="relative bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-orange-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-orange-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaChartBar className="text-orange-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Kapacitet</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Soft/hard-limits per veckodag</p>
-                </div>
-              )}
-
-              {(userRole === 'admin' || userRole === 'platschef') && (
-                <div
-                  onClick={() => setCurrentView('booking-requests')}
-                  className="relative bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-yellow-200 active:scale-95 sm:hover:scale-105"
-                >
-                  {badges.pendingBookings > 0 && (
-                    <span className="absolute top-2 right-2 inline-flex items-center justify-center px-2 min-w-[1.5rem] h-6 rounded-full bg-red-500 text-white text-xs font-bold">
-                      {badges.pendingBookings}
-                    </span>
-                  )}
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-yellow-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaInbox className="text-yellow-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Bokningsförfrågningar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Godkänn pensionat &amp; enstaka-dag-begäranden</p>
-                </div>
-              )}
-
-              <div
-                onClick={() => setCurrentView('admin-messages')}
-                className="relative bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-sky-200 active:scale-95 sm:hover:scale-105"
-              >
-                {badges.unreadMessages > 0 && (
-                  <span className="absolute top-2 right-2 inline-flex items-center justify-center px-2 min-w-[1.5rem] h-6 rounded-full bg-red-500 text-white text-xs font-bold">
-                    {badges.unreadMessages}
-                  </span>
-                )}
-                <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-sky-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                  <FaEnvelope className="text-sky-600 text-xl sm:text-2xl" />
-                </div>
-                <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Meddelanden</h4>
-                <p className="text-center text-gray-600 text-xs sm:text-sm">Chatta med kunderna</p>
-              </div>
-
-              {(userRole === 'admin' || userRole === 'platschef') && (
-                <div
-                  onClick={() => setCurrentView('customer-stats')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-emerald-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-emerald-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaChartBar className="text-emerald-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Kund-statistik</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Förväntad intäkt &amp; hundtyp-fördelning</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Staffanstorp samlat — planering, kalender, pensionat under en tab */}
-          <div>
-            <h3 className="text-lg sm:text-xl font-semibold text-gray-800 mb-3 sm:mb-4 flex items-center px-2">
-              <FaCalendarAlt className="mr-2 text-purple-600" />
-              Staffanstorp
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 px-2">
-              <div
-                onClick={() => { setStaffanstorpSubTab('planning'); setCurrentView('staffanstorp-hub'); }}
-                className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-purple-200 active:scale-95 sm:hover:scale-105"
-              >
-                <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-purple-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                  <FaCalendarAlt className="text-purple-600 text-xl sm:text-2xl" />
-                </div>
-                <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Staffanstorp</h4>
-                <p className="text-center text-gray-600 text-xs sm:text-sm">Planering · Kalender · Pensionat</p>
-                <div className="mt-2 sm:mt-3 text-center">
-                  <span className="inline-block bg-purple-100 text-purple-800 text-xs px-2 py-1 rounded-full">
-                    {boardingRecords.length} pensionat-poster
-                  </span>
-                </div>
-              </div>
-
-              {userRole === 'employee' && (
-                <div
-                  onClick={() => setCurrentView('my-schedule')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-blue-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-blue-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaClock className="text-blue-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Mitt Schema</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Se ditt arbetsschema och rapportera frånvaro</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
-                      Personligt
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Statistik & Analys - Only for admin */}
-          {userRole === 'admin' && (
-            <div>
-              <h3 className="text-lg sm:text-xl font-semibold text-gray-800 mb-3 sm:mb-4 flex items-center px-2">
-                <FaChartBar className="mr-2 text-emerald-600" />
-                Statistik & Analys
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 px-2">
-                <div
-                  onClick={() => setCurrentView('statistics')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-emerald-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-emerald-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaChartBar className="text-emerald-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Statistik & Inkomst</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Detaljerad statistik och inkomstanalys</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-emerald-100 text-emerald-800 text-xs px-2 py-1 rounded-full">
-                      Filtrerbar statistik
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('applications')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-blue-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-blue-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaDog className="text-blue-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Ansökningar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Granska och hantera nya ansökningar</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
-                      {applications.filter(a => a.status === 'new').length} nya
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('meetings')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-orange-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-orange-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaCalendarAlt className="text-orange-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Möten</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Boka och hantera kundmöten</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-orange-100 text-orange-800 text-xs px-2 py-1 rounded-full">
-                      {meetings.length} möten
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('settings')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-gray-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gray-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaEdit className="text-gray-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Inställningar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Hantera boxar och burar</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded-full">
-                      Box-konfiguration
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('staff-schedules')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-teal-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-teal-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaCalendarAlt className="text-teal-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Personal Scheman</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Schemalägg anställda</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-teal-100 text-teal-800 text-xs px-2 py-1 rounded-full">
-                      Schemaläggning
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('staff-absences')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-yellow-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-yellow-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaInfoCircle className="text-yellow-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Frånvaro</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Godkänn frånvaroanmälningar</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded-full">
-                      {staffAbsences.filter(a => a.status === 'pending').length} väntande
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('staff-hours')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-purple-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-purple-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaClock className="text-purple-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Arbetade Timmar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Se arbetade timmar per månad</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-purple-100 text-purple-800 text-xs px-2 py-1 rounded-full">
-                      Timmar
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Ansökningar & Inställningar - For platschef */}
-          {userRole === 'platschef' && (
-            <div>
-              <h3 className="text-lg sm:text-xl font-semibold text-gray-800 mb-3 sm:mb-4 flex items-center px-2">
-                <FaDog className="mr-2 text-blue-600" />
-                Administration
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 px-2">
-                <div
-                  onClick={() => setCurrentView('applications')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-blue-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-blue-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaDog className="text-blue-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Ansökningar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Granska och hantera nya ansökningar</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
-                      {applications.filter(a => a.status === 'new').length} nya
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('meetings')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-orange-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-orange-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaCalendarAlt className="text-orange-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Möten</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Boka och hantera kundmöten</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-orange-100 text-orange-800 text-xs px-2 py-1 rounded-full">
-                      {meetings.length} möten
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('settings')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-gray-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gray-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaEdit className="text-gray-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Inställningar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Hantera boxar och burar</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded-full">
-                      Box-konfiguration
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('staff-schedules')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-teal-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-teal-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaCalendarAlt className="text-teal-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Personal Scheman</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Schemalägg anställda</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-teal-100 text-teal-800 text-xs px-2 py-1 rounded-full">
-                      Schemaläggning
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('staff-absences')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-yellow-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-yellow-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaInfoCircle className="text-yellow-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Frånvaro</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Godkänn frånvaroanmälningar</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded-full">
-                      {staffAbsences.filter(a => a.status === 'pending').length} väntande
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => setCurrentView('staff-hours')}
-                  className="bg-white rounded-xl shadow-lg p-4 sm:p-6 cursor-pointer hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-purple-200 active:scale-95 sm:hover:scale-105"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-purple-100 rounded-full mb-3 sm:mb-4 mx-auto">
-                    <FaClock className="text-purple-600 text-xl sm:text-2xl" />
-                  </div>
-                  <h4 className="text-base sm:text-lg font-bold text-center text-gray-900 mb-2">Arbetade Timmar</h4>
-                  <p className="text-center text-gray-600 text-xs sm:text-sm">Se arbetade timmar per månad</p>
-                  <div className="mt-2 sm:mt-3 text-center">
-                    <span className="inline-block bg-purple-100 text-purple-800 text-xs px-2 py-1 rounded-full">
-                      Timmar
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Quick Stats */}
-        <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl p-4 sm:p-6 border border-blue-200 mx-2 sm:mx-0">
-          <h3 className="text-base sm:text-lg font-semibold text-gray-800 mb-3 sm:mb-4">Snabbstatistik</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-            <div className="text-center">
-              <div className="text-xl sm:text-2xl font-bold text-blue-600">{dogs.length}</div>
-              <div className="text-xs sm:text-sm text-gray-600">Registrerade hundar</div>
-            </div>
-            <div className="text-center">
-              <div className="text-xl sm:text-2xl font-bold text-purple-600">
-                {planningHistory.length}
-              </div>
-              <div className="text-xs sm:text-sm text-gray-600">Planerade dagar</div>
-            </div>
-            <div className="text-center">
-              <div className="text-xl sm:text-2xl font-bold text-red-600">{boardingRecords.length}</div>
-              <div className="text-xs sm:text-sm text-gray-600">Pensionatsregistreringar</div>
-            </div>
-            <div className="text-center">
-              <div className="text-xl sm:text-2xl font-bold text-green-600">
-                {dogs.length}
-              </div>
-              <div className="text-xs sm:text-sm text-gray-600">Hundar i Staffanstorp</div>
-            </div>
-          </div>
+      <div className="space-y-5">
+        <p className="text-sm text-gray-700">Öppna dagens arbete eller välj ett område nedan.</p>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {groups.map(group => (
+            <section key={group.title} aria-label={group.title} className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <h2 className="border-b border-gray-100 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-900">{group.title}</h2>
+              <ul className="divide-y divide-gray-100">
+                {group.items.map(item => (
+                  <li key={item.subTab ?? item.view}>
+                    <button type="button" onClick={() => goToAdmin(item.view, item.subTab)}
+                      className="flex min-h-[3rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
+                        {item.detail && <span className="mt-0.5 block text-xs text-slate-600">{item.detail}</span>}
+                      </span>
+                      {item.count != null && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{item.count} {item.countLabel ?? 'väntar'}</span>}
+                      <span aria-hidden="true" className="text-lg text-slate-500">›</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       </div>
     );
@@ -4699,8 +4290,9 @@ const AdminPage: React.FC = () => {
         {([
           ['planning', 'Boxplanering'],
           ...((userRole === 'admin' || userRole === 'platschef') ? [['daycare-week', 'Veckoschema']] as const : []),
-          ['calendar', 'Kalender'],
+          ['calendar', 'Intern kalender'],
           ['boarding', 'Pensionat'],
+          ...(manager ? [['google-boarding', 'Google · Pensionat']] as const : []),
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -4726,6 +4318,7 @@ const AdminPage: React.FC = () => {
         )}
         {staffanstorpSubTab === 'calendar' && renderCalendarStaffanstorp()}
         {staffanstorpSubTab === 'boarding' && renderBoardingStaffanstorp()}
+        {staffanstorpSubTab === 'google-boarding' && manager && <BoardingGoogleCalendar />}
       </div>
     </div>
   );
@@ -7732,6 +7325,25 @@ const AdminPage: React.FC = () => {
 
   const todaysMeetings = getTodaysMeetings();
 
+  const viewTitles: Record<AdminView, string> = {
+    dashboard: 'Clever Dog · Översikt', dogs: 'Hundar', contracts: 'Kontrakt',
+    'planning-staffanstorp': 'Boxplanering', 'boarding-staffanstorp': 'Pensionat', 'calendar-staffanstorp': 'Kalender',
+    statistics: 'Statistik och inkomst', settings: 'Inställningar', applications: 'Dagisansökningar', meetings: 'Möten',
+    'staff-schedules': 'Personalschema', 'staff-absences': 'Frånvaro', 'staff-hours': 'Arbetade timmar',
+    'my-schedule': 'Mitt schema', 'my-absences': 'Min frånvaro', customers: 'Kunder', 'booking-requests': 'Bokningsförfrågningar',
+    'admin-messages': 'Meddelanden', 'customer-stats': 'Kundstatistik', today: 'Idag · incheckning', economy: 'Ekonomi',
+    'staffanstorp-hub': 'Planering · Staffanstorp', closures: 'Stängda dagar', capacity: 'Kapacitet',
+  };
+  const shortcuts: { label: string; view: AdminView; subTab?: StaffanstorpSubTab; count?: number }[] = [
+    { label: 'Översikt', view: 'dashboard' },
+    { label: 'Idag', view: 'today' },
+    { label: 'Planering', view: 'staffanstorp-hub', subTab: manager ? 'daycare-week' : 'planning' },
+    ...(manager ? [
+      { label: 'Förfrågningar', view: 'booking-requests', count: badges.pendingBookings || undefined } as const,
+      { label: 'Kunder', view: 'customers' } as const,
+    ] : [{ label: 'Mitt schema', view: 'my-schedule' } as const]),
+  ];
+
   return (
     <div className="min-h-screen bg-gray-100 p-2 sm:p-4 lg:p-6">
       <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6">
@@ -7769,199 +7381,24 @@ const AdminPage: React.FC = () => {
           </div>
         )}
 
-        <div className="bg-white rounded-lg shadow-lg p-3 sm:p-6 mb-4 sm:mb-6">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0 mb-4 sm:mb-6">
-            <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto">
-              {/* Mobile menu button */}
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="lg:hidden p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
-                aria-label="Toggle menu"
-              >
-                <FaBars className="text-xl" />
-              </button>
-
-              {currentView !== 'dashboard' && (
-                <button
-                  onClick={() => setCurrentView('dashboard')}
-                  className="text-gray-600 hover:text-gray-900 text-sm sm:text-base"
-                >
-                  ← Tillbaka
-                </button>
-              )}
-              <h1 className="text-lg sm:text-2xl font-bold text-gray-900 truncate flex-1 sm:flex-none">
-                {currentView === 'dashboard' ? 'CleverDog Admin' :
-                  currentView === 'dogs' ? 'Hundar' :
-                    currentView === 'contracts' ? 'Kontrakt' :
-                      currentView === 'planning-staffanstorp' ? 'Planering Staffanstorp' :
-                        currentView === 'boarding-staffanstorp' ? 'Hundpensionat Staffanstorp' :
-                          currentView === 'calendar-staffanstorp' ? 'Kalender Staffanstorp' :
-                                  currentView === 'statistics' ? 'Statistik & Inkomst' :
-                                    currentView === 'settings' ? 'Inställningar' :
-                                      currentView === 'applications' ? 'Ansökningar' :
-                                        currentView === 'meetings' ? 'Möten' :
-                                          currentView === 'customers' ? 'Kunder' :
-                                            currentView === 'booking-requests' ? 'Bokningsförfrågningar' :
-                                              currentView === 'admin-messages' ? 'Meddelanden' :
-                                                currentView === 'customer-stats' ? 'Kund-statistik' :
-                                                  currentView === 'today' ? 'Idag · Incheckning' :
-                                                    currentView === 'economy' ? 'Ekonomi' :
-                                                      currentView === 'staffanstorp-hub' ? 'Staffanstorp' :
-                                                        currentView === 'closures' ? 'Stängda dagar' :
-                                                          currentView === 'capacity' ? 'Kapacitet' :
-                                                          'Dashboard'}
-              </h1>
-              <div className="ml-auto sm:ml-4">
-                <span className={`px-2 sm:px-3 py-1 rounded-full text-xs font-semibold ${userRole === 'admin'
-                  ? 'bg-blue-100 text-blue-800'
-                  : userRole === 'platschef'
-                    ? 'bg-purple-100 text-purple-800'
-                    : 'bg-green-100 text-green-800'
-                  }`}>
-                  {userRole === 'admin' ? 'Admin' : userRole === 'platschef' ? 'Platschef' : 'Anställd'}
-                </span>
-              </div>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="flex items-center justify-center bg-red-500 text-white py-2 px-3 sm:px-4 rounded-md hover:bg-red-600 transition-colors text-sm sm:text-base w-full sm:w-auto"
-            >
-              <FaSignOutAlt className="mr-2" /> <span className="hidden sm:inline">Logout</span><span className="sm:hidden">Logga ut</span>
+        <header className="sticky top-0 z-30 mb-4 rounded-b-xl border border-gray-200 bg-white px-3 py-2 shadow-sm sm:px-5 sm:py-3">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <h1 className="min-w-0 text-lg font-bold leading-tight text-slate-900 sm:text-2xl">{viewTitles[currentView]}</h1>
+            <button type="button" onClick={handleLogout} className="flex min-h-[2.75rem] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+              <FaSignOutAlt aria-hidden="true" /> Logga ut
             </button>
           </div>
-
-          {/* Mobile Navigation Menu */}
-          {isMobileMenuOpen && (
-            <div className="lg:hidden border-t border-gray-200 pt-4 mt-4">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
-                    setCurrentView('dogs');
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`p-3 text-left rounded-lg transition-colors ${currentView === 'dogs' ? 'bg-blue-100 text-blue-800' : 'bg-gray-50 hover:bg-gray-100'
-                    }`}
-                >
-                  <div className="font-semibold">Hundar</div>
-                  <div className="text-xs text-gray-600">{dogs.length} registrerade</div>
-                </button>
-                {userRole === 'admin' && (
-                  <button
-                    onClick={() => {
-                      setCurrentView('contracts');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`p-3 text-left rounded-lg transition-colors ${currentView === 'contracts' ? 'bg-green-100 text-green-800' : 'bg-gray-50 hover:bg-gray-100'
-                      }`}
-                  >
-                    <div className="font-semibold">Kontrakt</div>
-                    <div className="text-xs text-gray-600">PDF-generator</div>
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    setStaffanstorpSubTab('planning');
-                    setCurrentView('staffanstorp-hub');
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`p-3 text-left rounded-lg transition-colors ${currentView === 'staffanstorp-hub' ? 'bg-purple-100 text-purple-800' : 'bg-gray-50 hover:bg-gray-100'
-                    }`}
-                >
-                  <div className="font-semibold">Staffanstorp</div>
-                  <div className="text-xs text-gray-600">Planering · Kalender · Pensionat</div>
-                </button>
-                {userRole === 'admin' && (
-                  <button
-                    onClick={() => {
-                      setCurrentView('statistics');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`p-3 text-left rounded-lg transition-colors ${currentView === 'statistics' ? 'bg-indigo-100 text-indigo-800' : 'bg-gray-50 hover:bg-gray-100'
-                      }`}
-                  >
-                    <div className="font-semibold">Statistik</div>
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    setCurrentView('applications');
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`p-3 text-left rounded-lg transition-colors ${currentView === 'applications' ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-50 hover:bg-gray-100'
-                    }`}
-                >
-                  <div className="font-semibold">Ansökningar</div>
-                </button>
-                <button
-                  onClick={() => {
-                    setCurrentView('meetings');
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`p-3 text-left rounded-lg transition-colors ${currentView === 'meetings' ? 'bg-pink-100 text-pink-800' : 'bg-gray-50 hover:bg-gray-100'
-                    }`}
-                >
-                  <div className="font-semibold">Möten</div>
-                </button>
-                <button
-                  onClick={() => {
-                    setCurrentView('settings');
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`p-3 text-left rounded-lg transition-colors ${currentView === 'settings' ? 'bg-gray-100 text-gray-800' : 'bg-gray-50 hover:bg-gray-100'
-                    }`}
-                >
-                  <div className="font-semibold">Inställningar</div>
-                </button>
-                {(userRole === 'admin' || userRole === 'platschef') && (
-                  <button
-                    onClick={() => { setCurrentView('customers'); setIsMobileMenuOpen(false); }}
-                    className={`p-3 text-left rounded-lg transition-colors ${currentView === 'customers' ? 'bg-teal-100 text-teal-800' : 'bg-gray-50 hover:bg-gray-100'}`}
-                  >
-                    <div className="font-semibold">Kunder</div>
-                    <div className="text-xs text-gray-600">Kundkonton &amp; invites</div>
-                  </button>
-                )}
-                {(userRole === 'admin' || userRole === 'platschef') && (
-                  <button
-                    onClick={() => { setCurrentView('booking-requests'); setIsMobileMenuOpen(false); }}
-                    className={`relative p-3 text-left rounded-lg transition-colors ${currentView === 'booking-requests' ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-50 hover:bg-gray-100'}`}
-                  >
-                    <div className="font-semibold flex items-center gap-2">
-                      Förfrågningar
-                      {badges.pendingBookings > 0 && (
-                        <span className="inline-flex items-center justify-center px-1.5 min-w-[1.25rem] h-5 rounded-full bg-red-500 text-white text-xs font-bold">
-                          {badges.pendingBookings}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-gray-600">Pensionat &amp; enstaka</div>
-                  </button>
-                )}
-                <button
-                  onClick={() => { setCurrentView('admin-messages'); setIsMobileMenuOpen(false); }}
-                  className={`relative p-3 text-left rounded-lg transition-colors ${currentView === 'admin-messages' ? 'bg-sky-100 text-sky-800' : 'bg-gray-50 hover:bg-gray-100'}`}
-                >
-                  <div className="font-semibold flex items-center gap-2">
-                    Meddelanden
-                    {badges.unreadMessages > 0 && (
-                      <span className="inline-flex items-center justify-center px-1.5 min-w-[1.25rem] h-5 rounded-full bg-red-500 text-white text-xs font-bold">
-                        {badges.unreadMessages}
-                      </span>
-                    )}
-                  </div>
-                </button>
-                {(userRole === 'admin' || userRole === 'platschef') && (
-                  <button
-                    onClick={() => { setCurrentView('customer-stats'); setIsMobileMenuOpen(false); }}
-                    className={`p-3 text-left rounded-lg transition-colors ${currentView === 'customer-stats' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-50 hover:bg-gray-100'}`}
-                  >
-                    <div className="font-semibold">Kund-statistik</div>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+          <nav aria-label="Snabbnavigation" className="mt-1 flex flex-wrap gap-1">
+            {shortcuts.map(item => (
+              <button key={item.view} type="button"
+                aria-current={currentView === item.view ? 'page' : undefined}
+                onClick={() => goToAdmin(item.view, item.subTab)}
+                className={`inline-flex min-h-[2.75rem] items-center gap-1 rounded-lg px-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 sm:px-3 ${currentView === item.view ? 'bg-blue-100 text-blue-900' : 'text-slate-700 hover:bg-gray-100'}`}>
+                {item.label}{item.count != null && <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-900">{item.count}</span>}
+              </button>
+            ))}
+          </nav>
+        </header>
 
         {renderContent()}
       </div>
