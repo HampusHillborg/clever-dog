@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Routes, Route, BrowserRouter, Navigate, useNavigate } from 'react-router-dom';
 import './i18n';
 import ProtectedCustomerRoute from './components/customer/ProtectedCustomerRoute';
@@ -22,7 +22,9 @@ const Loading = () => (
 
 function DeepLinkBridge() {
   const navigate = useNavigate();
-  useEffect(() => { initDeepLinks(navigate); }, [navigate]);
+  const navigator = useRef(navigate);
+  useEffect(() => { navigator.current = navigate; }, [navigate]);
+  useEffect(() => initDeepLinks((path) => navigator.current(path)), []);
   return null;
 }
 

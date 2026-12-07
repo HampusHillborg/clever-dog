@@ -26,12 +26,21 @@ workflows:
       - name: Install Node deps
         script: npm ci --legacy-peer-deps
       - name: Build customer-only web bundle
-        script: npm run app:build
+        script: |
+          : "${VITE_SUPABASE_URL:?Set VITE_SUPABASE_URL in cleverdog_supabase}"
+          : "${VITE_SUPABASE_ANON_KEY:?Set VITE_SUPABASE_ANON_KEY in cleverdog_supabase}"
+          npm run app:build
       - name: Sync to Android project
         script: npx cap sync android
       - name: Decode upload keystore
         script: |
-          echo "$CM_KEYSTORE" | base64 -d > "$CM_BUILD_DIR/cleverdog-upload.jks"
+          set -euo pipefail
+          : "${CM_KEYSTORE:?Set CM_KEYSTORE in cleverdog_supabase}"
+          : "${CM_KEYSTORE_PASSWORD:?Set CM_KEYSTORE_PASSWORD in cleverdog_supabase}"
+          : "${CM_KEY_ALIAS:?Set CM_KEY_ALIAS in cleverdog_supabase}"
+          : "${CM_KEY_PASSWORD:?Set CM_KEY_PASSWORD in cleverdog_supabase}"
+          umask 077
+          printf '%s' "$CM_KEYSTORE" | base64 -d > "$CM_BUILD_DIR/cleverdog-upload.jks"
           echo "CM_KEYSTORE_PATH=$CM_BUILD_DIR/cleverdog-upload.jks" >> "$CM_ENV"
       - name: Build signed AAB
         script: |
@@ -40,7 +49,6 @@ workflows:
           ./gradlew bundleRelease
     artifacts:
       - android/app/build/outputs/bundle/release/*.aab
-      - android/app/build/outputs/apk/release/*.apk
     # Re-enable once a Play Console service account JSON is available
     # in the google_play env group as $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS:
     # publishing:
