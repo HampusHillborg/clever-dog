@@ -364,7 +364,10 @@
           "question": "General question",
           "other": "Other"
         },
+        "close": "Close the form",
         "validation": {
+          "invalidEmail": "Enter a valid email address.",
+          "invalidPhone": "Enter a valid phone number.",
           "service": "Choose what your inquiry is about.",
           "startDate": "Enter a valid start date.",
           "endDate": "Enter a valid end date.",

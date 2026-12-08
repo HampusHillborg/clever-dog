@@ -368,7 +368,10 @@
         "endDate": "Slutdatum",
         "partTimeDays": "Vilka dagar i veckan?",
         "partTimeDaysPlaceholder": "T.ex., måndagar och onsdagar",
+        "close": "Stäng formuläret",
         "validation": {
+          "invalidEmail": "Ange en giltig e-postadress.",
+          "invalidPhone": "Ange ett giltigt telefonnummer.",
           "service": "Välj vad din förfrågan gäller.",
           "startDate": "Ange ett giltigt startdatum.",
           "endDate": "Ange ett giltigt slutdatum.",

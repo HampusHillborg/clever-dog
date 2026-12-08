@@ -363,7 +363,10 @@
         "endDate": "Data zakończenia",
         "partTimeDays": "Które dni tygodnia?",
         "partTimeDaysPlaceholder": "Np., poniedziałki i środy",
+        "close": "Zamknij formularz",
         "validation": {
+          "invalidEmail": "Wpisz poprawny adres e-mail.",
+          "invalidPhone": "Wpisz poprawny numer telefonu.",
           "service": "Wybierz rodzaj zapytania.",
           "startDate": "Podaj prawidłową datę rozpoczęcia.",
           "endDate": "Podaj prawidłową datę zakończenia.",

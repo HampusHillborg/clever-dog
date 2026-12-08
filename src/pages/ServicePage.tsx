@@ -1,13 +1,25 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useBooking } from '../components/BookingContext';
 import StaffanstorpPricingSection from '../components/staffanstorp/StaffanstorpPricingSection';
 import ServiceLinks from '../seo/ServiceLinks';
-import { serviceGuides, type ServicePageData } from '../seo/pages';
+import LanguageSwitcher from '../components/LanguageSwitcher';
+import { localizedServicePage, serviceLocale, serviceText } from '../i18n/service-pages';
+import { servicePages, type ServicePageData } from '../seo/pages';
 
-export default function ServicePage({ page }: { page: ServicePageData }) {
+export default function ServicePage({ page: source }: { page: ServicePageData }) {
+  const { i18n } = useTranslation();
+  const lang = serviceLocale(i18n.resolvedLanguage ?? i18n.language);
+  const text = serviceText[lang];
+  const page = useMemo(() => localizedServicePage(source, lang), [source, lang]);
   const { openBookingForm, openBoardingForm } = useBooking();
   const isBoarding = page.path === '/hundpensionat';
-  const guide = serviceGuides[page.path];
+  const guide = page.guide;
+  useEffect(() => {
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = lang;
+    return () => { document.documentElement.lang = previous; };
+  }, [lang]);
   useEffect(() => {
     document.title = page.title;
     const setMeta = (selector: string, content: string) => {
@@ -23,26 +35,27 @@ export default function ServicePage({ page }: { page: ServicePageData }) {
   }, [page]);
   return <>
     <header className="bg-white border-b border-orange-100">
-      <nav aria-label="Huvudmeny" className="container mx-auto px-4 py-5 flex flex-wrap items-center gap-5">
+      <nav aria-label={text.nav} className="container mx-auto px-4 py-5 flex flex-wrap items-center gap-5">
         <a href="/" className="text-2xl font-bold text-orange-600 mr-auto">Clever Dog</a>
-        <a href="/hunddagis" className="font-semibold text-gray-800">Hunddagis</a>
-        <a href="/hundpensionat" className="font-semibold text-gray-800">Hundpensionat</a>
-        <a href="/priser" className="font-semibold text-gray-800">Priser</a>
-        <a href="/#contact" className="font-semibold text-orange-700">Kontakt</a>
+        {servicePages.filter(item => item.path !== '/vanliga-fragor').map(item =>
+          <a key={item.path} href={item.path} className="font-semibold text-gray-800">{localizedServicePage(item, lang).label}</a>
+        )}
+        <a href="/#contact" className="font-semibold text-orange-700">{text.contact}</a>
+        <LanguageSwitcher />
       </nav>
     </header>
     <main>
       <section className="bg-gradient-to-br from-orange-50 to-white py-14 md:py-20">
         <div className="max-w-4xl mx-auto px-5">
-          <nav aria-label="Brödsmulor" className="text-sm text-gray-600 mb-7"><a href="/" className="underline">Hem</a> / <span aria-current="page">{page.label}</span></nav>
-          <p className="text-orange-700 font-semibold mb-3">Staffanstorp · nära Malmö och Lund</p>
+          <nav aria-label={text.breadcrumbs} className="text-sm text-gray-600 mb-7"><a href="/" className="underline">{text.home}</a> / <span aria-current="page">{page.label}</span></nav>
+          <p className="text-orange-700 font-semibold mb-3">{text.near}</p>
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">{page.heading}</h1>
           <p className="text-lg leading-relaxed text-gray-700">{page.intro}</p>
           <div className="flex flex-wrap gap-4 mt-8">
-            <button type="button" onClick={isBoarding ? openBoardingForm : openBookingForm} className="rounded-full bg-orange-600 text-white px-6 py-3 font-semibold">{isBoarding ? 'Fråga om plats på pensionatet' : 'Skicka intresseanmälan'}</button>
-            <a href="tel:+46737129650" className="rounded-full border border-orange-600 text-orange-800 px-6 py-3 font-semibold">Ring 073-712 96 50</a>
+            <button type="button" onClick={isBoarding ? openBoardingForm : openBookingForm} className="rounded-full bg-orange-600 text-white px-6 py-3 font-semibold">{isBoarding ? text.boarding : text.inquire}</button>
+            <a href="tel:+46737129650" className="rounded-full border border-orange-600 text-orange-800 px-6 py-3 font-semibold">{text.call} 073-712 96 50</a>
           </div>
-          <noscript><p className="mt-4">För intresseanmälan utan JavaScript, ring oss eller mejla <a href="mailto:info@cleverdog.se" className="underline">info@cleverdog.se</a>.</p></noscript>
+          <noscript><p className="mt-4">{text.noScript} <a href="mailto:info@cleverdog.se" className="underline">info@cleverdog.se</a>.</p></noscript>
         </div>
       </section>
       <div className="max-w-4xl mx-auto px-5 py-12 space-y-10">
@@ -70,9 +83,9 @@ export default function ServicePage({ page }: { page: ServicePageData }) {
     </main>
     <footer className="bg-gray-900 text-white py-10"><div className="max-w-4xl mx-auto px-5">
       <p className="font-bold text-xl mb-3">Clever Dog</p>
-      <address className="not-italic mb-3">Hunddagis och kontakt: Malmövägen 7, 245 31 Staffanstorp</address>
+      <address className="not-italic mb-3">{`${text.address}: Malmövägen 7, 245 31 Staffanstorp`}</address>
       <p><a href="tel:+46737129650">073-712 96 50</a> · <a href="mailto:info@cleverdog.se">info@cleverdog.se</a></p>
-      <p className="mt-5 text-sm"><a href="/integritetspolicy" className="underline">Integritetspolicy</a> · <a href="/" className="underline">Till startsidan</a></p>
+      <p className="mt-5 text-sm"><a href="/integritetspolicy" className="underline">{text.privacy}</a> · <a href="/" className="underline">{text.back}</a></p>
     </div></footer>
   </>;
 }

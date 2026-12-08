@@ -67,11 +67,11 @@ const BookingForm: React.FC<BookingFormProps> = ({ initialInquiryType, onClose }
 
     // Validera e-post och telefon innan vi skickar.
     if (!isValidEmail(formData.email)) {
-      setFormError('Ange en giltig e-postadress.');
+      setFormError(t('booking.form.validation.invalidEmail'));
       return;
     }
     if (formData.phone && !isValidPhone(formData.phone)) {
-      setFormError('Ange ett giltigt telefonnummer (endast siffror).');
+      setFormError(t('booking.form.validation.invalidPhone'));
       return;
     }
 
@@ -190,7 +190,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ initialInquiryType, onClose }
             onClick={handleClose}
             disabled={isSubmitting}
             className="text-gray-500 hover:text-gray-900 p-2 rounded-full hover:bg-gray-100 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label={t('close')}
+            aria-label={t('booking.form.close')}
           >
             <FaTimes />
           </button>
