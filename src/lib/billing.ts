@@ -2,16 +2,16 @@ import { supabase } from './supabase';
 import { dateRangeForMonth, makeBillingPreview, type BillingPreview } from './billingMath';
 export type { CustomerCost } from './billingMath';
 
-export const computeBillingForMonth = async (year: number, month: number): Promise<BillingPreview> => {
+export const computeBillingForMonth = async (year: number, month: number, signal: AbortSignal): Promise<BillingPreview> => {
   if (!supabase) throw new Error('Ekonomi är inte anslutet till databasen.');
   const range = dateRangeForMonth(year, month);
   const [customers, links, bookings, payers] = await Promise.all([
-    supabase.from('customers').select('id,name,email', { count: 'exact' }),
-    supabase.from('customer_dogs').select('customer_id,dog_id,dogs(id,name,type,is_active)', { count: 'exact' }),
+    supabase.from('customers').select('id,name,email', { count: 'exact' }).abortSignal(signal),
+    supabase.from('customer_dogs').select('customer_id,dog_id,dogs(id,name,type,is_active)', { count: 'exact' }).abortSignal(signal),
     supabase.from('bookings').select('dog_id,booking_type,status,start_date,end_date', { count: 'exact' })
       .in('booking_type', ['extra', 'boarding', 'single_day']).eq('status', 'confirmed')
-      .lte('start_date', range.end).gte('end_date', range.start),
-    supabase.from('dog_billing_payers').select('dog_id,customer_id', { count: 'exact' }),
+      .lte('start_date', range.end).gte('end_date', range.start).abortSignal(signal),
+    supabase.from('dog_billing_payers').select('dog_id,customer_id', { count: 'exact' }).abortSignal(signal),
   ]);
   if (customers.error || links.error || bookings.error || payers.error) {
     throw new Error('Fakturaunderlaget kunde inte hämtas fullständigt.');

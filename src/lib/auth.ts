@@ -233,21 +233,31 @@ export const onAuthStateChange = (callback: (user: AuthUser | null) => void): { 
     return { data: { subscription: { unsubscribe: () => { } } } };
   }
 
-  const subscriptionResult = supabase.auth.onAuthStateChange(async (event, session) => {
-    if (session?.user) {
-      try {
-        const user = await getCurrentUser();
-        callback(user);
-      } catch (error) {
-        console.error('Error getting user in auth state change:', error);
+  let active = true;
+  let revision = 0;
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const current = ++revision;
+    if (pending !== undefined) clearTimeout(pending);
+
+    // Supabase notifies subscribers while holding its auth lock. Calling
+    // getSession() here, even via a database request, can block every view.
+    pending = setTimeout(() => {
+      pending = undefined;
+      if (!active || current !== revision) return;
+      if (!session?.user) {
         callback(null);
+        return;
       }
-    } else {
-      callback(null);
-    }
+      void getCurrentUser().then(user => {
+        if (active && current === revision) callback(user);
+      });
+    }, 0);
   });
 
-  // Supabase's onAuthStateChange returns { data: { subscription: { unsubscribe } } }
-  return subscriptionResult;
+  return { data: { subscription: { unsubscribe: () => {
+    active = false;
+    if (pending !== undefined) clearTimeout(pending);
+    subscription.unsubscribe();
+  } } } };
 };
-

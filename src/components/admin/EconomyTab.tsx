@@ -40,12 +40,24 @@ export default function EconomyTab() {
     setLoadError('');
     setSelected(null);
     setPayerDrafts({});
-    void computeBillingForMonth(year, month).then(result => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      if (!current) return;
+      current = false;
+      controller.abort();
+      setLoadError('Databasen svarade inte i tid. Inga ofullständiga belopp visas.');
+      setLoading(false);
+    }, 12_000);
+    void computeBillingForMonth(year, month, controller.signal).then(result => {
       if (current) { setPreview(result); setLoading(false); }
     }).catch(() => {
       if (current) { setLoadError('Fakturaunderlaget kunde inte hämtas. Inga ofullständiga belopp visas.'); setLoading(false); }
-    });
-    return () => { current = false; };
+    }).finally(() => clearTimeout(timeout));
+    return () => {
+      current = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
   }, [year, month, reloadCounter]);
 
   const assignPayer = async (dogId: string, customerId: string, expectedPayer: string | null) => {
@@ -127,7 +139,7 @@ export default function EconomyTab() {
       </section>}
 
       {loading ? (
-        <p className="text-gray-400">Beräknar…</p>
+        <p role="status" className="text-gray-500">Beräknar…</p>
       ) : !preview ? null : costs.length === 0 ? (
         <p className="text-gray-500 bg-white rounded-2xl shadow p-6 text-center">
           {unresolved ? 'Inga belopp med tilldelad betalare visas för månaden.' : 'Inga beräknade belopp i underlaget för månaden.'}
