@@ -89,6 +89,9 @@ interface ContractData {
   // Specific fields for different contract types
   contractType: 'daycare' | 'boarding' | 'socialWalk' | 'partTime' | 'singleDay';
   daysPerWeek?: string; // For part-time contracts
+  fixedDaycareDraft?: boolean;
+  onboardingStart?: string;
+  onboardingFee?: string;
 }
 
 interface Dog {
@@ -2048,7 +2051,41 @@ const AdminPage: React.FC = () => {
     }, `Planeringen kopierades från ${formatPlanningDate(sourceDate)}.`);
   };
 
+  const isFixedDaycare = (data: ContractData) =>
+    !!data.fixedDaycareDraft && (data.contractType === 'daycare' || data.contractType === 'partTime');
+
   const generateContractHTML = (): string => {
+    const escape = (value: string) => value.replace(/[&<>"']/g, character =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] || character);
+    const safeData = Object.fromEntries(Object.entries(contractData).map(([key, value]) =>
+      [key, typeof value === 'string' ? escape(value) : value])) as unknown as ContractData;
+    return renderContractHTML(safeData);
+  };
+
+  const renderContractHTML = (contractData: ContractData): string => {
+    const fixed = isFixedDaycare(contractData);
+    const provider = fixed ? `
+      <span class="fl"><strong>Avtalspart:</strong> juridiskt namn och org.nr bekräftas</span>
+      <span class="fl"><strong>Besöksadress:</strong> bekräftas</span>
+    ` : `
+      <span class="fl"><strong>Företag:</strong> CleverDog</span>
+      <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
+      <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
+    `;
+    const draftBadge = fixed ? '<p style="color:#9a3412;font-weight:bold">UTKAST – EJ FÖR SIGNERING</p>' : '';
+    const displayDate = (value?: string) => value ? value.split('-').reverse().join('/') : 'bekräftas';
+    const fixedPeriod = `
+      <h2>11. Inskolning och avtalstid</h2>
+      <p><strong>Inskolningsstart:</strong> ${displayDate(contractData.onboardingStart)}.</p>
+      <p><strong>Avtalets sista dag:</strong> ${displayDate(contractData.endDate)}. Avtalet upphör vid slutdagen.</p>
+      <p>Ordinarie dagisstart, veckodagar och eventuell uppsägning före slutdagen bekräftas innan signering.</p>
+    `;
+    const onboardingPayment = fixed ? `
+      <p><strong>Inskolning:</strong> ${contractData.onboardingFee || '__________'} SEK totalt som engångsavgift.</p>
+      <p>Avgift för del av månad bekräftas innan signering.</p>
+    ` : '';
+    const holidayException = fixed ? '<p>Om den angivna inskolningsstarten infaller på en röd dag gäller datumet som ett undantag från ordinarie stängning.</p>' : '';
+
     // Format date as DD/MM/YYYY
     const formatDate = (dateString: string) => {
       const date = new Date(dateString);
@@ -2132,6 +2169,7 @@ const AdminPage: React.FC = () => {
         .c .sig-lbl { font-size: 7.5pt; color: #666; }
       </style>
       <div class="c">
+        ${draftBadge}
         <div class="header">
           <div class="header-left">
             <img src="${dogLogo}" alt="CleverDog" style="height: 44px; width: auto;" />
@@ -2148,9 +2186,7 @@ const AdminPage: React.FC = () => {
         <div class="parties">
           <div class="party">
             <span class="party-label">Hunddagis</span>
-            <span class="fl"><strong>Företag:</strong> CleverDog</span>
-            <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
-            <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
+            ${provider}
             <span class="fl"><strong>E-post:</strong> info@cleverdog.se</span>
           </div>
           <div class="party">
@@ -2235,6 +2271,7 @@ const AdminPage: React.FC = () => {
         <div class="s">
           <h2>7. Röda dagar och helgdagar</h2>
           <p>Hunddagiset är stängt på samtliga röda dagar och helgdagar enligt svensk kalender.</p>
+          ${holidayException}
           <p>Dagen före röd dag är hunddagiset öppet till kl. 14.00.</p>
           <p>Hämtning ska ske senast vid denna tid. Försenad hämtning debiteras enligt gällande villkor.</p>
         </div>
@@ -2254,20 +2291,21 @@ const AdminPage: React.FC = () => {
 
         <div class="s">
           <h2>10. Betalning</h2>
-          <p>Avgift enligt överenskommet abonnemang: ${contractData.price ? contractData.price + ' SEK/månad' : '__________ SEK/månad'}.</p>
+          <p>${fixed ? 'Månadsavgift totalt för de hundar som anges i avtalet:' : 'Avgift enligt överenskommet abonnemang:'} ${contractData.price ? contractData.price + ' SEK/månad' : '__________ SEK/månad'}.</p>
+          ${onboardingPayment}
           <p>Betalning sker månadsvis enligt faktura.</p>
           <p>Vid utebliven betalning kan platsen sägas upp med omedelbar verkan.</p>
         </div>
 
         <div class="s">
-          <h2>11. Uppsägning</h2>
+          ${fixed ? fixedPeriod : `<h2>11. Uppsägning</h2>
           <p>Uppsägningstiden är en (1) kalendermånad och räknas från nästkommande månadsskifte, oavsett vilket datum uppsägningen lämnas in.</p>
           <p>Exempel:</p>
           <ul>
             <li>Om uppsägning sker 15 januari 2026, gäller platsen och avgiften till och med 1 mars 2026.</li>
             <li>Om uppsägning sker 1 januari 2026, gäller platsen och avgiften till och med 1 mars 2026.</li>
           </ul>
-          <p>Under uppsägningstiden debiteras full avgift oavsett faktisk närvaro.</p>
+          <p>Under uppsägningstiden debiteras full avgift oavsett faktisk närvaro.</p>`}
         </div>
 
         <div class="s">
@@ -2372,6 +2410,7 @@ const AdminPage: React.FC = () => {
         .c .sig-lbl { font-size: 7.5pt; color: #666; }
       </style>
       <div class="c">
+        ${draftBadge}
         <div class="header">
           <div class="header-left">
             <img src="${dogLogo}" alt="CleverDog" style="height: 44px; width: auto;" />
@@ -2388,9 +2427,7 @@ const AdminPage: React.FC = () => {
         <div class="parties">
           <div class="party">
             <span class="party-label">Hunddagis</span>
-            <span class="fl"><strong>Företag:</strong> CleverDog</span>
-            <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
-            <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
+            ${provider}
             <span class="fl"><strong>E-post:</strong> info@cleverdog.se</span>
           </div>
           <div class="party">
@@ -2475,6 +2512,7 @@ const AdminPage: React.FC = () => {
         <div class="s">
           <h2>7. Röda dagar och helgdagar</h2>
           <p>Hunddagiset är stängt på samtliga röda dagar och helgdagar enligt svensk kalender.</p>
+          ${holidayException}
           <p>Dagen före röd dag är hunddagiset öppet till kl. 14.00.</p>
           <p>Hämtning ska ske senast vid denna tid. Försenad hämtning debiteras enligt gällande villkor.</p>
         </div>
@@ -2494,20 +2532,21 @@ const AdminPage: React.FC = () => {
 
         <div class="s">
           <h2>10. Betalning</h2>
-          <p>Avgift enligt överenskommet abonnemang: ${contractData.price ? contractData.price + ' SEK/månad' : '__________ SEK/månad'}.</p>
+          <p>${fixed ? 'Månadsavgift totalt för de hundar som anges i avtalet:' : 'Avgift enligt överenskommet abonnemang:'} ${contractData.price ? contractData.price + ' SEK/månad' : '__________ SEK/månad'}.</p>
+          ${onboardingPayment}
           <p>Betalning sker månadsvis enligt faktura.</p>
           <p>Vid utebliven betalning kan platsen sägas upp med omedelbar verkan.</p>
         </div>
 
         <div class="s">
-          <h2>11. Uppsägning</h2>
+          ${fixed ? fixedPeriod : `<h2>11. Uppsägning</h2>
           <p>Uppsägningstiden är en (1) kalendermånad och räknas från nästkommande månadsskifte, oavsett vilket datum uppsägningen lämnas in.</p>
           <p>Exempel:</p>
           <ul>
             <li>Om uppsägning sker 15 januari 2026, gäller platsen och avgiften till och med 1 mars 2026.</li>
             <li>Om uppsägning sker 1 januari 2026, gäller platsen och avgiften till och med 1 mars 2026.</li>
           </ul>
-          <p>Under uppsägningstiden debiteras full avgift oavsett faktisk närvaro.</p>
+          <p>Under uppsägningstiden debiteras full avgift oavsett faktisk närvaro.</p>`}
         </div>
 
         <div class="s">
@@ -2785,6 +2824,15 @@ const AdminPage: React.FC = () => {
   };
 
   const generatePDF = () => {
+    if (isFixedDaycare(contractData) && (
+      !contractData.onboardingStart || !contractData.endDate ||
+      contractData.onboardingStart > contractData.endDate ||
+      !/^\d+(?:[,.]\d{1,2})?$/.test(contractData.price) ||
+      !/^\d+(?:[,.]\d{1,2})?$/.test(contractData.onboardingFee || '')
+    )) {
+      window.alert('Ange månadspris, engångsavgift och giltiga datum för inskolning och avtalsslut.');
+      return;
+    }
     const contractHTML = generateContractHTML();
 
     const element = document.createElement('div');
@@ -6959,6 +7007,28 @@ const AdminPage: React.FC = () => {
               <option value="singleDay">Enstaka Dag</option>
             </select>
           </div>
+
+          {(contractData.contractType === 'daycare' || contractData.contractType === 'partTime') && (
+            <div className="mb-4 space-y-3 rounded border border-gray-200 p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={!!contractData.fixedDaycareDraft}
+                  onChange={e => setContractData(previous => ({ ...previous, fixedDaycareDraft: e.target.checked }))} />
+                Tidsbegränsat dagisavtal (utkast)
+              </label>
+              {isFixedDaycare(contractData) && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-sm">Inskolningsstart
+                    <input type="date" name="onboardingStart" value={contractData.onboardingStart || ''}
+                      onChange={handleInputChange} className="block w-full rounded border p-2" />
+                  </label>
+                  <label className="text-sm">Inskolningsavgift (SEK totalt)
+                    <input type="text" inputMode="decimal" name="onboardingFee" value={contractData.onboardingFee || ''}
+                      onChange={handleInputChange} className="block w-full rounded border p-2" />
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
 
           {contractData.contractType === 'partTime' && (
             <div className="mb-3 sm:mb-4">
