@@ -91,6 +91,10 @@ interface ContractData {
   daysPerWeek?: string; // For part-time contracts
   fixedDaycareDraft?: boolean;
   useExistingProvider?: boolean;
+  providerName?: string;
+  providerRegistration?: string;
+  providerVisitAddress?: string;
+  providerSigner?: string;
   onboardingStart?: string;
   onboardingFee?: string;
 }
@@ -2066,8 +2070,9 @@ const AdminPage: React.FC = () => {
   const renderContractHTML = (contractData: ContractData): string => {
     const fixed = isFixedDaycare(contractData);
     const provider = fixed && !contractData.useExistingProvider ? `
-      <span class="fl"><strong>Avtalspart:</strong> juridiskt namn och org.nr bekräftas</span>
-      <span class="fl"><strong>Besöksadress:</strong> bekräftas</span>
+      <span class="fl"><strong>Avtalspart:</strong> ${contractData.providerName || 'bekräftas'}</span>
+      <span class="fl"><strong>Org.nr:</strong> ${contractData.providerRegistration || 'bekräftas'}</span>
+      <span class="fl"><strong>Besöksadress:</strong> ${contractData.providerVisitAddress || 'bekräftas'}</span>
     ` : `
       <span class="fl"><strong>Företag:</strong> CleverDog</span>
       <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
@@ -2326,7 +2331,8 @@ const AdminPage: React.FC = () => {
               </td>
               <td>
                 <div class="sig-line"></div>
-                <p class="sig-lbl">CleverDog</p>
+                <p class="sig-lbl">${fixed && !contractData.useExistingProvider ? (contractData.providerName || 'Hunddagis') : 'CleverDog'}</p>
+                ${fixed && !contractData.useExistingProvider && contractData.providerSigner ? `<p>${contractData.providerSigner}</p>` : ''}
                 <p style="margin-top: 6px; font-size: 8.5pt;">_________________________</p>
               </td>
             </tr>
@@ -2567,7 +2573,8 @@ const AdminPage: React.FC = () => {
               </td>
               <td>
                 <div class="sig-line"></div>
-                <p class="sig-lbl">CleverDog</p>
+                <p class="sig-lbl">${fixed && !contractData.useExistingProvider ? (contractData.providerName || 'Hunddagis') : 'CleverDog'}</p>
+                ${fixed && !contractData.useExistingProvider && contractData.providerSigner ? `<p>${contractData.providerSigner}</p>` : ''}
                 <p style="margin-top: 6px; font-size: 8.5pt;">_________________________</p>
               </td>
             </tr>
@@ -7023,6 +7030,26 @@ const AdminPage: React.FC = () => {
                       onChange={e => setContractData(previous => ({ ...previous, useExistingProvider: e.target.checked }))} />
                     Använd ordinarie bolagsuppgifter och adress
                   </label>
+                  {!contractData.useExistingProvider && (
+                    <div className="space-y-2 sm:col-span-2">
+                      <label className="block text-sm">Avtalspart (företagsnamn)
+                        <input type="text" name="providerName" value={contractData.providerName || ''}
+                          onChange={handleInputChange} className="block w-full rounded border p-2" />
+                      </label>
+                      <label className="block text-sm">Avtalspartens organisationsnummer
+                        <input type="text" name="providerRegistration" value={contractData.providerRegistration || ''}
+                          onChange={handleInputChange} className="block w-full rounded border p-2" />
+                      </label>
+                      <label className="block text-sm">Undertecknare för hunddagiset
+                        <input type="text" name="providerSigner" value={contractData.providerSigner || ''}
+                          onChange={handleInputChange} className="block w-full rounded border p-2" />
+                      </label>
+                      <label className="block text-sm">Hunddagisets besöksadress
+                        <input type="text" name="providerVisitAddress" value={contractData.providerVisitAddress || ''}
+                          onChange={handleInputChange} className="block w-full rounded border p-2" />
+                      </label>
+                    </div>
+                  )}
                   <label className="text-sm">Inskolningsstart
                     <input type="date" name="onboardingStart" value={contractData.onboardingStart || ''}
                       onChange={handleInputChange} className="block w-full rounded border p-2" />
