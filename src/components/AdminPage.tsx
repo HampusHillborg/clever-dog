@@ -90,6 +90,7 @@ interface ContractData {
   contractType: 'daycare' | 'boarding' | 'socialWalk' | 'partTime' | 'singleDay';
   daysPerWeek?: string; // For part-time contracts
   fixedDaycareDraft?: boolean;
+  omitDraftMark?: boolean;
   useExistingProvider?: boolean;
   providerName?: string;
   providerRegistration?: string;
@@ -2078,7 +2079,7 @@ const AdminPage: React.FC = () => {
       <span class="fl"><strong>Org.nr:</strong> 20020922-5325</span>
       <span class="fl"><strong>Adress:</strong> ${CURRENT_VISIT_ADDRESS}</span>
     `;
-    const draftBadge = fixed ? '<p style="color:#9a3412;font-weight:bold">UTKAST – EJ FÖR SIGNERING</p>' : '';
+    const draftBadge = fixed && !contractData.omitDraftMark ? '<p style="color:#9a3412;font-weight:bold">UTKAST – EJ FÖR SIGNERING</p>' : '';
     const displayDate = (value?: string) => value ? value.split('-').reverse().join('/') : 'bekräftas';
     const fixedPeriod = `
       <h2>11. Inskolning och avtalstid</h2>
@@ -7021,7 +7022,7 @@ const AdminPage: React.FC = () => {
               <label className="flex items-center gap-2 text-sm font-medium">
                 <input type="checkbox" checked={!!contractData.fixedDaycareDraft}
                   onChange={e => setContractData(previous => ({ ...previous, fixedDaycareDraft: e.target.checked }))} />
-                Tidsbegränsat dagisavtal (utkast)
+                Tidsbegränsat dagisavtal
               </label>
               {isFixedDaycare(contractData) && (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -7029,6 +7030,11 @@ const AdminPage: React.FC = () => {
                     <input type="checkbox" checked={!!contractData.useExistingProvider}
                       onChange={e => setContractData(previous => ({ ...previous, useExistingProvider: e.target.checked }))} />
                     Använd ordinarie bolagsuppgifter och adress
+                  </label>
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" checked={!contractData.omitDraftMark}
+                      onChange={e => setContractData(previous => ({ ...previous, omitDraftMark: !e.target.checked }))} />
+                    Märk PDF som utkast
                   </label>
                   {!contractData.useExistingProvider && (
                     <div className="space-y-2 sm:col-span-2">
