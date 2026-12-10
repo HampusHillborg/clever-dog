@@ -90,6 +90,7 @@ interface ContractData {
   contractType: 'daycare' | 'boarding' | 'socialWalk' | 'partTime' | 'singleDay';
   daysPerWeek?: string; // For part-time contracts
   fixedDaycareDraft?: boolean;
+  useExistingProvider?: boolean;
   onboardingStart?: string;
   onboardingFee?: string;
 }
@@ -2064,7 +2065,7 @@ const AdminPage: React.FC = () => {
 
   const renderContractHTML = (contractData: ContractData): string => {
     const fixed = isFixedDaycare(contractData);
-    const provider = fixed ? `
+    const provider = fixed && !contractData.useExistingProvider ? `
       <span class="fl"><strong>Avtalspart:</strong> juridiskt namn och org.nr bekräftas</span>
       <span class="fl"><strong>Besöksadress:</strong> bekräftas</span>
     ` : `
@@ -2199,7 +2200,7 @@ const AdminPage: React.FC = () => {
           </div>
         </div>
 
-        <p>Avtalet gäller nedanstående hund.</p>
+        <p>${fixed ? 'Avtalet gäller den hund eller de hundar som anges nedan.' : 'Avtalet gäller nedanstående hund.'}</p>
 
         <div class="s">
           <h2>1. Uppgifter om hunden</h2>
@@ -2440,7 +2441,7 @@ const AdminPage: React.FC = () => {
           </div>
         </div>
 
-        <p>Avtalet gäller nedanstående hund.</p>
+        <p>${fixed ? 'Avtalet gäller den hund eller de hundar som anges nedan.' : 'Avtalet gäller nedanstående hund.'}</p>
 
         <div class="s">
           <h2>1. Uppgifter om hunden</h2>
@@ -7017,6 +7018,11 @@ const AdminPage: React.FC = () => {
               </label>
               {isFixedDaycare(contractData) && (
                 <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" checked={!!contractData.useExistingProvider}
+                      onChange={e => setContractData(previous => ({ ...previous, useExistingProvider: e.target.checked }))} />
+                    Använd ordinarie bolagsuppgifter och adress
+                  </label>
                   <label className="text-sm">Inskolningsstart
                     <input type="date" name="onboardingStart" value={contractData.onboardingStart || ''}
                       onChange={handleInputChange} className="block w-full rounded border p-2" />
