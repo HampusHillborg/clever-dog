@@ -18,6 +18,10 @@ for (const page of pages) {
   const alternates = [...head.matchAll(/<link rel="alternate" hreflang="(sv|x-default)" href="([^"]*)"\s*\/?>/g)];
   if (page) assert.equal(alternates.length, 0, `${page}: no inherited homepage language alternates`);
   else assert.deepEqual(alternates.map(match => [match[1], new URL(match[2]).href]), [['sv', url], ['x-default', url]], 'Homepage keeps its own language alternates');
+  if (page === '' || page === 'priser') {
+    const boardingCtas = html.match(/<a href="\/hundpensionat"[^>]*>Hundpensionat: priser och bokning<\/a>/g) ?? [];
+    assert.equal(boardingCtas.length, page ? 1 : 2, `${page || 'homepage'}: distinct crawlable boarding CTAs`);
+  }
   if (page === 'hundpensionat') {
     assert.ok(html.includes('Fråga om plats på pensionatet'), 'Pensionat has explicit inquiry CTA');
     assert.ok(html.includes('Hunddagis och kontakt: Malmövägen 7'), 'Shared footer labels daycare/contact address');

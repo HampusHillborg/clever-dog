@@ -44,6 +44,12 @@ const ContentSection = memo(({ t, openBookingForm }: { t: any, openBookingForm: 
       </motion.a>
       <BookingButton onClick={openBookingForm} text={t('bookCta')} />
     </div>
+    <a
+      href="/hundpensionat"
+      className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-black/60 px-5 py-2 text-sm font-semibold text-white underline underline-offset-4 hover:bg-black/75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      {t('boardingPageCta')}
+    </a>
   </>
 ));
 

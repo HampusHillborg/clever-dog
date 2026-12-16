@@ -15,6 +15,7 @@ interface ServiceItem {
   holidayPrice?: string;
   holidayDetails?: string;
   withFoodPrice?: string;
+  detailsHref?: string;
 }
 
 const StaffanstorpPricingSection: React.FC = () => {
@@ -90,6 +91,7 @@ const StaffanstorpPricingSection: React.FC = () => {
     {
       icon: FaBed,
       title: t('pricing.boarding'),
+      detailsHref: '/hundpensionat',
       details: [
         t('pricing.overnight')
       ],
@@ -182,6 +184,14 @@ const StaffanstorpPricingSection: React.FC = () => {
                       <div className="text-xl font-bold text-green-500 mb-1">{service.holidayPrice} SEK</div>
                       <p className="text-xs text-gray-500">{service.holidayDetails}</p>
                     </div>
+                  )}
+                  {service.detailsHref && (
+                    <a
+                      href={service.detailsHref}
+                      className="mt-3 inline-flex min-h-[44px] items-center rounded-lg border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-800 hover:bg-orange-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700"
+                    >
+                      {t('boardingPageCta')}
+                    </a>
                   )}
                   {service.note && (
                     <p className="text-xs text-gray-500 mt-2">{service.note}</p>
